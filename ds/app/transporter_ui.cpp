@@ -870,7 +870,11 @@ void App::updateTransporter(const Input& in) {
             transportRepairFocus_=static_cast<size_t>(transportCursor_);
             transportRepairScroll_=0;
             transportPhase_=TransportPhase::RepairConfirm;
-        } else transportMessage_="No verified repair for this entry";
+        } else if(selected.error.find("Mail")!=std::string::npos) {
+            // Mail carries a message in a separate Gen II save structure.
+            // It cannot be safely stripped like an ordinary held item.
+            transportMessage_="Mail must be removed in the original game, then save and retry.";
+        } else transportMessage_="No safe automatic repair is available for this Pokemon";
         return;
     }
     if(transportPhase_==TransportPhase::Review &&
@@ -1622,7 +1626,9 @@ void App::drawTransporter(Canvas& top,Canvas& bottom) {
         if(transportAccepted_) drawHints(bottom,{{"START","Move"},{"B","Cancel"}},{kKeyStart,kKeyB});
         else
 #endif
-        if(!e.ready && e.notes.size()>1)
+        if(!e.ready && e.error.find("Mail")!=std::string::npos)
+            bottom.text(kFontSmall,10,170,236,Align::Left,"MAIL: Remove in the original game first",kYellow);
+        else if(!e.ready && e.notes.size()>1)
             bottom.text(kFontSmall,10,170,236,Align::Left,"LEFT / RIGHT: diagnostics",kMuted);
         if(!e.ready&&e.repairAvailable && ready>0)
             drawHints(bottom,{{"Y","Repair"},{"X","Ready"},{"A","Retry"},{"B","Saves"}},
