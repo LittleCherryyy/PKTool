@@ -598,8 +598,13 @@ int main() {
         app.draw(tc,bc);
         REQUIRE(countColor(top,srcColor)>=100);
         REQUIRE(countColor(top,dstColor)==0);
-        // Draw the second cable half, past the 135-frame art transition.
-        for(int i=0;i<175;++i) app.update({});
+        // The animated special Ball has distinct red/white shells around
+        // the incoming source artwork. Reopening reveals the GBA sprite.
+        for(int i=0;i<125;++i) app.update({});
+        app.draw(tc,bc);
+        REQUIRE(countColor(bottom,gfx::rgb(226,65,81))>30);
+        REQUIRE(countColor(bottom,gfx::rgb(246,244,230))>30);
+        for(int i=0;i<50;++i) app.update({});
         app.draw(tc,bc);
         REQUIRE(countColor(top,dstColor)>=100);
         REQUIRE(countColor(top,srcColor)==0);
