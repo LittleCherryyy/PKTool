@@ -129,7 +129,8 @@ constexpr bool destinationArt(uint32_t frame) {
 // reopen before destination artwork appears.
 constexpr int ballOpening(uint32_t frame) {
     return frame<kCaptureStart?kBallMaxOpening:
-           frame<kBallClosedAt?static_cast<int>((kBallClosedAt-frame)*kBallMaxOpening/
+           frame<kBallClosedAt?static_cast<int>(((kBallClosedAt-frame)*kBallMaxOpening+
+                                                (kBallClosedAt-kCaptureStart-1))/
                                                 (kBallClosedAt-kCaptureStart)):
            frame<kBallReopenAt?0:
            frame<kRevealAt?static_cast<int>((frame-kBallReopenAt)*kBallMaxOpening/
