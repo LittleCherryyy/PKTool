@@ -2499,6 +2499,15 @@ void App::draw(Canvas& top, Canvas& bottom) {
     marqueeActive_ = false;
     top.resetClip();
     bottom.resetClip();
+#ifdef VPT_TRANSPORTER_PREVIEW
+    if(transportCommitting_) {
+        // A journal or save may currently be open for writing. Draw only the
+        // primitive-only hold screen, never thumbnails or saved-file metadata.
+        drawTransferCommitHold(top,bottom);
+        redraw_=false;
+        return;
+    }
+#endif
     switch (screen_) {
 #ifdef VPT_TRANSPORTER_PREVIEW
         case Screen::TransferRecovery:
