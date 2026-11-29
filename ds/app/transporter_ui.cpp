@@ -1225,7 +1225,10 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
             drawTransportSprite(top,original,src.x,src.y,src.w,src.h,generation,false,transportSourceVisual_);
             top.brackets(src.x-2,src.y-2,src.w+4,src.h+4,kYellow,5);
         } else if(arrival) {
-            drawTransportSprite(top,mon,dst.x,dst.y,dst.w,dst.h,3,false,transportDestVisual_);
+            // Keep the converted sprite the same 24x24 size on the link
+            // and once it reaches the GBA display; no jump on arrival.
+            const int x=dst.x+(dst.w-24)/2,y=dst.y+(dst.h-24)/2;
+            drawTransportSprite(top,mon,x,y,24,24,3,false,transportDestVisual_);
             top.brackets(dst.x-2,dst.y-2,dst.w+4,dst.h+4,kGreen,5);
         } else if(outbound||inbound) {
             const int cx=visual::cableX(phase);
@@ -1235,11 +1238,21 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
                                 outbound?transportSourceVisual_:transportDestVisual_);
         } else if(change&&opening>5&&
                   (phase<visual::kBallClosedAt||after)) {
-            const int size=phase<visual::kBallClosedAt?
-                std::max(11,20-static_cast<int>((phase-visual::kCaptureStart)/5)):19;
-            drawTransportSprite(top,after?mon:original,128-size/2,85-size/2,size,size,
-                                after?3:generation,false,
-                                after?transportDestVisual_:transportSourceVisual_);
+            if(after) {
+                // Reveal the final 24x24 artwork through a progressive mask;
+                // do not stretch/resize between reveal, travel and landing.
+                const int visible=std::max(1,std::min(24,static_cast<int>(
+                    (phase-visual::kRevealAt+1)*24/
+                    (visual::kInboundAt-visual::kRevealAt))));
+                top.setClip(116,73,visible,24);
+                drawTransportSprite(top,mon,116,73,24,24,3,false,transportDestVisual_);
+                top.resetClip();
+            } else {
+                const int size=std::max(11,20-static_cast<int>(
+                    (phase-visual::kCaptureStart)/5));
+                drawTransportSprite(top,original,128-size/2,85-size/2,
+                                    size,size,generation,false,transportSourceVisual_);
+            }
         }
         top.text(kFontSmall,0,155,102,Align::Center,visual::consoleName(srcModel),kMuted);
         top.text(kFontSmall,154,155,102,Align::Center,visual::consoleName(dstModel),kMuted);
@@ -1257,18 +1270,23 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
                 if(idx==0&&transportAnimationCommitDone_) drawBallSilhouette(bottom,128,66,18);
                 drawTransferEnergy(bottom,128,66,38,elapsed);
             }
-            if(opening>6&&(phase<visual::kBallClosedAt||after)) {
-                const bool sourceSprite=phase<visual::kBallClosedAt;
-                const uint32_t into=sourceSprite?phase-visual::kCaptureStart:0;
-                const int w=sourceSprite?std::max(26,68-static_cast<int>(into)):63;
-                const int h=sourceSprite?std::max(35,82-static_cast<int>(into)):80;
-                const int cx=sourceSprite?128:128+static_cast<int>(phase-visual::kRevealAt)/3;
-                // Artwork is clipped to the opening: it visibly disappears
-                // BEHIND the closing caps, and emerges on the other side.
+            if(opening>6&&phase<visual::kBallClosedAt) {
+                const uint32_t into=phase-visual::kCaptureStart;
+                const int w=std::max(26,68-static_cast<int>(into));
+                const int h=std::max(35,82-static_cast<int>(into));
                 bottom.setClip(86,66-bottomOpening,84,2*bottomOpening);
-                drawTransportSprite(bottom,sourceSprite?original:mon,cx-w/2,66-h/2,w,h,
-                                    sourceSprite?generation:3,true,
-                                    sourceSprite?transportSourceVisual_:transportDestVisual_);
+                drawTransportSprite(bottom,original,128-w/2,66-h/2,w,h,
+                                    generation,true,transportSourceVisual_);
+                bottom.resetClip();
+            } else if(after) {
+                // Progressive left-to-right REVEAL of the full 64x86 artwork,
+                // not a progressively scaled or vertically squashed sprite.
+                // Exactly the same sprite dimensions are used on the cable.
+                const int visible=std::max(1,std::min(64,static_cast<int>(
+                    (phase-visual::kRevealAt+1)*64/
+                    (visual::kInboundAt-visual::kRevealAt))));
+                bottom.setClip(96,23,visible,86);
+                drawTransportSprite(bottom,mon,96,23,64,86,3,true,transportDestVisual_);
                 bottom.resetClip();
             }
             bottom.text(kFontSmall,9,111,238,Align::Center,
@@ -1291,7 +1309,8 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
             drawSpecialTransferBall(bottom,128,65,24,
                 opening*15/visual::kBallMaxOpening,elapsed);
             drawTransportSprite(bottom,destinationHold?mon:original,
-                destinationHold?165:15,15,76,103,
+                destinationHold?172:15,destinationHold?23:15,
+                destinationHold?64:76,destinationHold?86:103,
                 destinationHold?3:generation,true,
                 destinationHold?transportDestVisual_:transportSourceVisual_);
         }
