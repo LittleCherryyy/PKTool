@@ -111,6 +111,21 @@ void drawSpecialTransferBall(gfx::Canvas& c,int cx,int cy,int radius,int opening
         c.fillCircle(cx+radius/2,cy,std::max(1,radius/10),teal);
     }
 }
+// A restrained energy ring makes the closed Ball read as a transformation,
+// rather than a static loading icon. Pure geometry: safe during SD writes.
+void drawTransferEnergy(gfx::Canvas& c,int cx,int cy,int radius,uint32_t pulse) {
+    const Color light=rgb(250,226,122),blue=rgb(85,232,231);
+    c.circle(cx,cy,radius+3+static_cast<int>(pulse%5),pulse%2?light:blue);
+    const int r=radius+7+static_cast<int>((pulse/2)%4);
+    c.fillCircle(cx-r,cy,2,light);
+    c.fillCircle(cx+r,cy,2,blue);
+    c.fillCircle(cx,cy-r,2,blue);
+    c.fillCircle(cx,cy+r,2,light);
+    c.fillCircle(cx-r*3/4,cy-r*3/4,1,blue);
+    c.fillCircle(cx+r*3/4,cy+r*3/4,1,light);
+    c.fillCircle(cx+r*3/4,cy-r*3/4,1,light);
+    c.fillCircle(cx-r*3/4,cy+r*3/4,1,blue);
+}
 void transferBall(gfx::Canvas& c,int x,int y,int radius) {
     c.fillCircle(x,y,radius,kText);
     for(int dy=-radius;dy<0;++dy)
@@ -1087,35 +1102,35 @@ void App::transferProgressFrame() {
     if(config_.transferFrame) config_.transferFrame(config_.transferFrameContext);
 }
 void App::drawTransferCommitHold(Canvas& top,Canvas& bottom) {
+    // The UI is still on the exact closed-Ball moment of the cinematic.
+    // This renderer performs zero sprite, NitroFS or FAT reads.
     const uint32_t pulse=transportCommitPulse_;
-    const Color blue=rgb(43,125,157),line=rgb(69,193,202);
-    top.clear(kBackground);
-    bottom.clear(kBackground);
-    top.text(kFontLarge,0,9,256,Align::Center,"POKE TRANSPORTER",kText);
-    top.text(kFontSmall,0,30,256,Align::Center,"The journey continues...",kMuted);
-    const auto left=drawLinkConsole(top,visual::console(transportSourceVisual_.edition),true);
-    const auto right=drawLinkConsole(top,visual::console(transportDestVisual_.edition),false);
-    (void)left;(void)right;
-    top.fillRect(92,82,72,6,kPanelDark);
-    top.hline(92,84,72,line);
-    for(int i=0;i<3;++i) {
-        const int x=95+static_cast<int>((pulse*5u+static_cast<uint32_t>(i*25))%64);
-        top.fillCircle(x,85,2,kYellow);
-    }
-    drawSpecialTransferBall(top,128,85,18,0,pulse);
-    top.text(kFontSmall,6,166,96,Align::Center,visual::label(transportSourceVisual_),kText);
-    top.text(kFontSmall,157,166,96,Align::Center,visual::label(transportDestVisual_),kText);
-    bottom.roundRect(9,7,238,130,kBorder,kPanel,2);
-    bottom.text(kFontLarge,14,15,228,Align::Center,"Almost there!",kText);
-    bottom.fillCircle(128,84,48,blue);
-    drawSpecialTransferBall(bottom,128,84,36,0,pulse);
-    bottom.text(kFontSmall,11,141,234,Align::Center,"Preparing a new adventure",kText);
-    bottom.roundRect(26,164,204,9,kBorder,kPanelDark);
+    top.clear(kBackground);bottom.clear(kBackground);
+    top.text(kFontLarge,0,8,256,Align::Center,"A NEW GENERATION",kText);
+    const auto srcModel=visual::console(transportSourceVisual_.edition);
+    const auto dstModel=visual::console(transportDestVisual_.edition);
+    drawLinkConsole(top,srcModel,true);
+    drawLinkConsole(top,dstModel,false);
+    top.fillRect(91,82,74,7,kPanelDark);
+    top.hline(91,85,74,kAccent);
+    drawSpecialTransferBall(top,128,85,17,0,pulse);
+    drawTransferEnergy(top,128,85,20,pulse);
+    top.text(kFontSmall,0,155,102,Align::Center,visual::consoleName(srcModel),kMuted);
+    top.text(kFontSmall,154,155,102,Align::Center,visual::consoleName(dstModel),kMuted);
+    top.text(kFontSmall,0,180,256,Align::Center,"TRANSFORMATION",kAccent);
+
+    bottom.roundRect(8,6,240,126,kBorder,kPanel,2);
+    drawSpecialTransferBall(bottom,128,66,35,0,pulse);
+    drawTransferEnergy(bottom,128,66,38,pulse);
+    bottom.text(kFontSmall,8,113,240,Align::Center,"The special Ball is glowing!",kText);
+    bottom.text(kFontLarge,8,136,240,Align::Center,"A NEW GENERATION",kText);
+    bottom.text(kFontSmall,8,152,240,Align::Center,"Something amazing is happening...",kMuted);
+    bottom.roundRect(13,164,230,8,kBorder,kPanelDark);
     for(int i=0;i<7;++i) {
-        const int x=32+static_cast<int>((pulse*5u+static_cast<uint32_t>(i*28))%190);
-        bottom.fillRect(x,166,6,5,line);
+        const int x=19+static_cast<int>((pulse*3u+static_cast<uint32_t>(i*31))%215);
+        bottom.fillRect(x,166,5,4,kAccent);
     }
-    bottom.text(kFontSmall,6,180,244,Align::Center,"Please keep your DS powered on",kMuted);
+    bottom.text(kFontSmall,0,179,256,Align::Center,"Keep your Nintendo DS powered on",kMuted);
 }
 void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     const uint32_t duration=transportAnimationDuration();
