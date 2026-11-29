@@ -751,11 +751,15 @@ bool App::updateFrame(const Input& rawInput) {
         redraw_=true;
         return true;
     }
-    // Animation is a pre-commit presentation; no writes until it finishes.
+    // Animation is a pre-commit presentation; persistence starts only after
+    // it ends, on the same frame, without an intermediate technical screen.
     if(transportAnimating_) {
         if(frame_-transportAnimationStart_>=transportAnimationDuration() || (rawInput.pressed&(kKeyA|kKeyStart))) {
             transportAnimating_=false;
-            pending_=Pending::TransferCommit;
+            // Keep the link animation visible during synchronous SD writes.
+            // commitTransporter validates both saves and opens the completed
+            // or recovery screen before another frame can be presented.
+            commitTransporter();
             redraw_=true;
         } else if((frame_-transportAnimationStart_)%3==0) redraw_=true;
         return true;
@@ -1003,7 +1007,6 @@ void App::runPending() {
         case Pending::TransferLoadSource: transporterSelectSave(true);break;
         case Pending::TransferLoadDestination: transporterSelectSave(false);break;
         case Pending::TransferPreview: transporterPreview();break;
-        case Pending::TransferCommit: commitTransporter();break;
 #endif
         case Pending::None:
             break;
@@ -2555,7 +2558,6 @@ void App::draw(Canvas& top, Canvas& bottom) {
 #ifdef VPT_TRANSPORTER_PREVIEW
                            : pending_ == Pending::TransferLoadSource || pending_ == Pending::TransferLoadDestination ? "Reading save..."
                            : pending_ == Pending::TransferPreview ? "Checking transfer..."
-                           : pending_ == Pending::TransferCommit ? "Writing journal..."
 #endif
                                                            : "Working...";
         bottom.text(kFontSmall, 58, 88, 140, Align::Center, text, kText);
