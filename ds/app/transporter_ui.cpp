@@ -1182,9 +1182,13 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
         if(change) {
             const int t=static_cast<int>(phase-120);
             drawSpecialTransferBall(bottom,128,66,35,ballOpening,elapsed);
-            const int x=after?170:18;
-            drawTransportSprite(bottom,after?mon:original,x,23,68,84,after?3:generation,true,
-                                after?transportDestVisual_:transportSourceVisual_);
+            if(ballOpening>0) {
+                // Source sprite actually travels into the open Ball as the
+                // caps close; the new sprite emerges as the caps reopen.
+                const int x=after?102+ballOpening*6:18+(12-ballOpening)*6;
+                drawTransportSprite(bottom,after?mon:original,x,23,68,84,after?3:generation,true,
+                                    after?transportDestVisual_:transportSourceVisual_);
+            }
             if(t>=11&&t<21) {
                 const int flash=std::max(0,16-std::abs(t-16)*3);
                 bottom.blendRect(88,25,80,83,rgb(255,255,255),flash);
