@@ -594,6 +594,25 @@ int main() {
         press(app,ui::kKeyA);  // Archive safely; the next test has no open journal.
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Clear);
     }
+    // If an original save changes during the animation, there must never be
+    // a false Transfer Complete screen or a partial journal transaction.
+    {
+        const auto staleRoot=root+"/stale-after-review";
+        REQUIRE(io::makeDirectories(staleRoot));
+        const auto source=staleRoot+"/crystal.sav",dest=staleRoot+"/ruby.sav";
+        REQUIRE(put(source,sb)&&put(dest,db));
+        ui::Config sc=cfg;sc.scanRoot=staleRoot;sc.dataDir=staleRoot+"/PKTOOL";
+        const auto journal=sc.dataDir+"/transporter/active.vpt";
+        ui::App app(sc);press(app,ui::kKeyY);
+        for(int i=0;i<4;++i) press(app,ui::kKeyA);
+        press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+        REQUIRE(!io::fileExists(journal));
+        auto changed=sb;changed[0]^=1;
+        REQUIRE(put(source,changed));
+        REQUIRE(app.update({ui::kKeyA,ui::kKeyA}));
+        REQUIRE(std::string(app.screenName())=="Transporter");
+        REQUIRE(!io::fileExists(journal)&&same(source,changed)&&same(dest,db));
+    }
     // Verify the startup UI refuses a partially created journal too.
     REQUIRE(put(j+".new",{1,2,3}));
     ui::App locked(cfg);REQUIRE(std::string(locked.screenName())=="TransferRecovery");
