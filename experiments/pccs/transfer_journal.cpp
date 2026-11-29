@@ -108,7 +108,7 @@ bool readBounded(const std::string& p,Bytes& out,size_t limit) {
     return n>0 && static_cast<size_t>(n)<=limit && io::readFile(p,out) &&
            out.size()==static_cast<size_t>(n);
 }
-bool exact(const std::string& p,const Bytes& b) {
+bool exact(const std::string& p,const Bytes& b,ProgressSink progress={}) {
     if(!regular(p) || io::fileSize(p)!=static_cast<long>(b.size())) return false;
     io::FileReader f;
     if(!f.open(p) || f.size()!=b.size()) return false;
@@ -117,6 +117,7 @@ bool exact(const std::string& p,const Bytes& b) {
         auto n=std::min(chunk.size(),b.size()-off);
         if(!f.read(off,n,chunk.data()) || !std::equal(chunk.begin(),chunk.begin()+n,b.begin()+off))
             return false;
+        if((off / chunk.size()) % 4 == 3) progress.notify();
     }
     return true;
 }
@@ -149,19 +150,21 @@ constexpr int createFlags=O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW;
 #endif
 // Exclusive create, fsync, close, exact readback, directory sync. No silent
 // truncation or deletion of a previous file even if an IO error occurs.
-bool writeNew(const std::string& p,const Bytes& b) {
+bool writeNew(const std::string& p,const Bytes& b,ProgressSink progress={}) {
     int fd=open(p.c_str(),createFlags,0600);
     if(fd<0) return false;
     size_t done=0;
     while(done<b.size()) {
-        ssize_t n=write(fd,b.data()+done,b.size()-done);
+        const size_t remaining=std::min<size_t>(8192,b.size()-done);
+        ssize_t n=write(fd,b.data()+done,remaining);
         if(n<0 && errno==EINTR) continue;
         if(n<=0) break;
         done+=static_cast<size_t>(n);
+        progress.notify();
     }
     bool ok=done==b.size() && fsync(fd)==0;
     ok=close(fd)==0 && ok;
-    return ok && exact(p,b) && syncParent(p);
+    return ok && exact(p,b,progress) && syncParent(p);
 }
 bool moveNew(const std::string& a,const std::string& b) {
     if(exists(b) || !regular(a) || std::rename(a.c_str(),b.c_str())!=0) return false;
@@ -247,20 +250,22 @@ State state(const std::string& path,const Bytes& before,const Bytes& after) {
     if(exact(path,after) && haveOld && !haveNext) return State::After;
     return State::Conflict;
 }
-JournalResult apply(const std::string& path,const Bytes& before,const Bytes& after, bool interrupt) {
+JournalResult apply(const std::string& path,const Bytes& before,const Bytes& after, bool interrupt,ProgressSink progress={}) {
     auto st=state(path,before,after);
     if(st==State::Conflict) return result(Status::Conflict,"Save or sidecar differs from journal");
     if(st==State::After) return result(Status::Complete,"Already written");
     const auto old=path+".vpt-old", next=path+".vpt-new";
     if(st==State::Before) {
-        if(!exists(next) && !writeNew(next,after)) return result(Status::IoError,"Cannot stage replacement");
-        if(!exact(next,after)||!syncFile(next)||!syncParent(next)||!exact(path,before)||!syncFile(path)||!moveNew(path,old))
+        if(!exists(next) && !writeNew(next,after,progress)) return result(Status::IoError,"Cannot stage replacement");
+        if(!exact(next,after,progress)||!syncFile(next)||!syncParent(next)||!exact(path,before,progress)||!syncFile(path)||!moveNew(path,old))
             return result(Status::IoError,"Cannot retain original");
+        progress.notify();
         if(interrupt) return result(Status::Interrupted,"Stopped after original rename");
     }
     if(state(path,before,after)!=State::Moved||!moveNew(next,path)||
        state(path,before,after)!=State::After||!syncFile(path)||!syncParent(path))
         return result(Status::IoError,"Cannot verify replacement");
+    progress.notify();
     return result(Status::Complete,"Verified replacement");
 }
 }
@@ -354,7 +359,7 @@ std::unique_ptr<ReviewedTransfer> ReviewedBatch::take(std::string& error,std::ve
 bool ReviewedTransfer::originalsMatch() const {
     return exact(source_,sourceBefore_)&&exact(destination_,destinationBefore_);
 }
-JournalResult ReviewedTransfer::persist(const std::string& journal) const {
+JournalResult ReviewedTransfer::persist(const std::string& journal,ProgressSink progress) const {
     auto j=normalized(journal);
     if(!distinct(j,source_,destination_)||exists(j)||exists(j+".new")||
        exists(source_+".vpt-old")||exists(source_+".vpt-new")||
@@ -362,9 +367,10 @@ JournalResult ReviewedTransfer::persist(const std::string& journal) const {
         return result(Status::Conflict,"Reviewed files changed or transaction conflict");
     Record r{source_,destination_,sourceBefore_,destinationBefore_,staged_.sourceAfter,staged_.destinationAfter};
     auto bytes=encode(r);
-    if(bytes.size()>maxJournal||!originalsMatch()||!writeNew(j+".new",bytes)||
-       !moveNew(j+".new",j)||!exact(j,bytes))
+    if(bytes.size()>maxJournal||!originalsMatch()||!writeNew(j+".new",bytes,progress)||
+       !moveNew(j+".new",j)||!exact(j,bytes,progress))
         return result(Status::IoError,"Cannot persist and verify reviewed journal");
+    progress.notify();
     return result(Status::Complete,"Reviewed journal prepared; originals untouched");
 }
 JournalResult prepareJournal(const std::string& journal,const std::string& source,
@@ -381,7 +387,7 @@ JournalResult prepareJournal(const std::string& journal,const std::string& sourc
     return reviewed->persist(j);
 }
 JournalResult resumeJournal(const std::string& journal,const std::string& source,
-                            const std::string& destination,StopPoint stop) {
+                            const std::string& destination,StopPoint stop,ProgressSink progress) {
     auto j=normalized(journal),s=normalized(source),d=normalized(destination);
     if(!distinct(j,s,d)) return result(Status::Conflict,"Path conflict");
     Bytes bytes; Record r;
@@ -394,16 +400,19 @@ JournalResult resumeJournal(const std::string& journal,const std::string& source
         return result(Status::Conflict,"Unexpected save state; no writes");
     // Journal must be durable before either original is renamed.
     if(!syncFile(j)||!syncParent(j)) return result(Status::IoError,"Cannot sync journal");
-    auto dest=apply(d,r.db,r.da,stop==StopPoint::DestinationMoved);
+    progress.notify();
+    auto dest=apply(d,r.db,r.da,stop==StopPoint::DestinationMoved,progress);
     if(dest.status!=Status::Complete) return dest;
     if(!exact(d,r.da)||!syncFile(d)||!syncParent(d))
         return result(Status::IoError,"Destination not durable");
     if(stop==StopPoint::DestinationWritten) return result(Status::Interrupted,"Stopped before source removal");
-    auto src=apply(s,r.sb,r.sa,stop==StopPoint::SourceMoved);
+    progress.notify();
+    auto src=apply(s,r.sb,r.sa,stop==StopPoint::SourceMoved,progress);
     if(src.status!=Status::Complete) return src;
     if(!exact(s,r.sa)||!exact(d,r.da)) return result(Status::Conflict,"Final readback mismatch");
     // Retain immutable journal and original sidecars. A future UI must archive
     // them and provide explicit recovery before a new transaction.
+    progress.notify();
     return result(Status::Complete,"Both saves verified; original backups retained");
 }
 StartupReview inspectActiveJournal(const std::string& journal) {
@@ -449,13 +458,13 @@ StartupReview inspectActiveJournal(const std::string& journal) {
     }
     return out;
 }
-JournalResult recoverActiveJournal(const std::string& journal) {
+JournalResult recoverActiveJournal(const std::string& journal,ProgressSink progress) {
     auto review=inspectActiveJournal(journal);
     if(review.state==StartupState::Completed)
         return result(Status::Complete,"Transfer already complete");
     if(review.state!=StartupState::Pending)
         return {Status::Conflict,review.message};
-    return resumeJournal(journal,review.source,review.destination);
+    return resumeJournal(journal,review.source,review.destination,StopPoint::None,progress);
 }
 
 JournalResult archiveActiveJournal(const std::string& journal,bool stopAfterFirstSidecar) {
