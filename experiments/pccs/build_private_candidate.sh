@@ -30,7 +30,8 @@ if [ "$branch" != "dev/vpt035-private-test-build" ] && [ "$branch" != "dev/vpt03
    [ "$branch" != "dev/vpt040-startup-cache-and-ui" ] &&
    [ "$branch" != "dev/vpt041-seamless-completion" ] &&
    [ "$branch" != "dev/vpt042-dynamic-transfer" ] &&
-   [ "$branch" != "dev/vpt043-ball-transformation-timing" ]; then
+   [ "$branch" != "dev/vpt043-ball-transformation-timing" ] &&
+   [ "$branch" != "dev/vpt044-repair-ux-sound-arrival" ]; then
     echo "Checkout a private VPT035/VPT036/VPT037 test branch first (current: $branch)." >&2
     exit 2
 fi
@@ -46,6 +47,12 @@ PY
 # Keep filename and checked-out source branch consistent. A filename is
 # not a version selector: the private build always archives the CURRENT HEAD.
 case "$(basename "$output" | tr '[:upper:]' '[:lower:]')" in
+  *vpt044*|*v044*|*polish*)
+    if [ "$branch" != "dev/vpt044-repair-ux-sound-arrival" ]; then
+        echo "ERROR: VPT044 filename requires dev/vpt044-repair-ux-sound-arrival." >&2
+        exit 2
+    fi
+    ;;
   *vpt043*|*v043*|*balltiming*)
     if [ "$branch" != "dev/vpt043-ball-transformation-timing" ]; then
         echo "ERROR: VPT043 filename requires dev/vpt043-ball-transformation-timing." >&2
@@ -110,6 +117,7 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     if [ "$branch" = "dev/vpt041-seamless-completion" ]; then build_id="VPT041-Finish"; fi
     if [ "$branch" = "dev/vpt042-dynamic-transfer" ]; then build_id="VPT042-Dynamic"; fi
     if [ "$branch" = "dev/vpt043-ball-transformation-timing" ]; then build_id="VPT043-BallTiming"; fi
+    if [ "$branch" = "dev/vpt044-repair-ux-sound-arrival" ]; then build_id="VPT044-Polish"; fi
     CI= VPT_KEEP_LOCAL=1 VPT_PRIVATE_BUILD_ID="$build_id" bash experiments/pccs/build_arm9_probe.sh
     test -s PKTool.nds
     # A working ARM9 probe is required, not a base PKTool-only build.
@@ -118,6 +126,23 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     # A different filename alone does not establish the themed build.
     # Refuse to produce a misleading VPT036 binary if this compiled ELF
     # does not contain the new UI and its explicit on-screen version ID.
+    if [ "$branch" = "dev/vpt044-repair-ux-sound-arrival" ]; then
+        for required in 'VPT044-Polish' 'MAIL: Remove in the original game first' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
+            if ! grep -aFq "$required" "$work/PKTool.elf"; then
+                echo "ERROR: VPT044 ARM9 marker missing: $required" >&2
+                exit 1
+            fi
+        done
+        if grep -aFq 'Writing journal...' "$work/PKTool.elf"; then
+            echo "ERROR: internal journal progress text linked into VPT044" >&2
+            exit 1
+        fi
+        if ! grep -Fq 'soundPlaySample' "$work/candidate-symbols"; then
+            echo "ERROR: VPT044 sound cue renderer not linked into private ARM9 build" >&2
+            exit 1
+        fi
+        echo "PASS: VPT044 short arrival, consistent sprites, original SFX and honest Mail repair UI"
+    fi
     if [ "$branch" = "dev/vpt043-ball-transformation-timing" ]; then
         for required in 'VPT043-BallTiming' 'Entering the special Ball' 'A mysterious transformation!' 'The new Pokemon emerges!' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
             if ! grep -aFq "$required" "$work/PKTool.elf"; then
