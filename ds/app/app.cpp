@@ -757,6 +757,19 @@ bool App::updateFrame(const Input& rawInput) {
     if(transportAnimating_) {
         const uint32_t elapsed=frame_-transportAnimationStart_;
         const bool skip=(rawInput.pressed&(kKeyA|kKeyStart))!=0;
+        // Frame-exact sound cues do not allocate or touch the SD card.
+        // The hardware implementation uses short, self-terminating PCM SFX.
+        if(!skip && elapsed<transportAnimationDuration() && config_.transferCue) {
+            const auto phase=elapsed%kLinkFramesPerPokemon;
+            auto cue=[this](TransferCue event) {
+                config_.transferCue(config_.transferCueContext,event);
+            };
+            if(phase==transport_visual::kDepartureEnd) cue(TransferCue::Depart);
+            else if(phase==transport_visual::kBallClosedAt) cue(TransferCue::Capture);
+            else if(phase==transport_visual::kCommitFrame) cue(TransferCue::Transform);
+            else if(phase==transport_visual::kRevealAt) cue(TransferCue::Reveal);
+            else if(phase==transport_visual::kArrivalAt) cue(TransferCue::Arrive);
+        }
         if(!transportAnimationCommitDone_ &&
            (elapsed>=transport_visual::kCommitFrame || skip)) {
             transportCommitting_=true;
@@ -770,6 +783,8 @@ bool App::updateFrame(const Input& rawInput) {
                 if(skip) {
                     transportAnimating_=false;
                     screen_=Screen::TransferRecovery;
+                    if(config_.transferCue)
+                        config_.transferCue(config_.transferCueContext,TransferCue::Complete);
                 } else {
                     screen_=Screen::Transporter;
                 }
