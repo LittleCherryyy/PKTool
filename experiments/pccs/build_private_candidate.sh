@@ -27,7 +27,8 @@ if [ "$branch" != "dev/vpt035-private-test-build" ] && [ "$branch" != "dev/vpt03
    [ "$branch" != "dev/vpt037-items-2-5" ] &&
    [ "$branch" != "dev/vpt038-repair-for-transfer" ] &&
    [ "$branch" != "dev/vpt038-destination-repair" ] &&
-   [ "$branch" != "dev/vpt040-startup-cache-and-ui" ]; then
+   [ "$branch" != "dev/vpt040-startup-cache-and-ui" ] &&
+   [ "$branch" != "dev/vpt041-seamless-completion" ]; then
     echo "Checkout a private VPT035/VPT036/VPT037 test branch first (current: $branch)." >&2
     exit 2
 fi
@@ -43,6 +44,12 @@ PY
 # Keep filename and checked-out source branch consistent. A filename is
 # not a version selector: the private build always archives the CURRENT HEAD.
 case "$(basename "$output" | tr '[:upper:]' '[:lower:]')" in
+  *vpt041*|*v041*|*seamless*)
+    if [ "$branch" != "dev/vpt041-seamless-completion" ]; then
+        echo "ERROR: VPT041 filename requires dev/vpt041-seamless-completion." >&2
+        exit 2
+    fi
+    ;;
   *vpt040*|*v040*|*preload*)
     if [ "$branch" != "dev/vpt040-startup-cache-and-ui" ]; then
         echo "ERROR: VPT040 filename requires dev/vpt040-startup-cache-and-ui." >&2
@@ -85,7 +92,9 @@ echo "Changes in your working tree are NOT included in the test binary."
 git archive --format=tar "$commit" | tar -xf - -C "$work"
 (
     cd "$work"
-    CI= VPT_KEEP_LOCAL=1 bash experiments/pccs/build_arm9_probe.sh
+    build_id="VPT040-Preload"
+    if [ "$branch" = "dev/vpt041-seamless-completion" ]; then build_id="VPT041-Finish"; fi
+    CI= VPT_KEEP_LOCAL=1 VPT_PRIVATE_BUILD_ID="$build_id" bash experiments/pccs/build_arm9_probe.sh
     test -s PKTool.nds
     # A working ARM9 probe is required, not a base PKTool-only build.
     "$DEVKITARM/bin/arm-none-eabi-nm" -C PKTool.elf > "$work/candidate-symbols"
@@ -93,6 +102,20 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     # A different filename alone does not establish the themed build.
     # Refuse to produce a misleading VPT036 binary if this compiled ELF
     # does not contain the new UI and its explicit on-screen version ID.
+    if [ "$branch" = "dev/vpt041-seamless-completion" ]; then
+        for required in 'VPT041-Finish' 'Your Pokemon arrived safely!' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
+            if ! grep -aFq "$required" "$work/PKTool.elf"; then
+                echo "ERROR: VPT041 ARM9 marker missing: $required" >&2
+                exit 1
+            fi
+        done
+        if grep -aFq 'Writing journal...' "$work/PKTool.elf" ||
+           grep -aFq 'Archives transfer and returns to main menu.' "$work/PKTool.elf"; then
+            echo "ERROR: internal journal progress text linked into VPT041" >&2
+            exit 1
+        fi
+        echo "PASS: VPT041 seamless finish, private journal UI removed"
+    fi
     if [ "$branch" = "dev/vpt040-startup-cache-and-ui" ]; then
         for required in 'VPT040-Preload' 'INDEXING SD / SAVES' 'POKEDEX / LOADING' 'Pokemon Save Manager' 'MAIN MENU'; do
             if ! grep -aFq "$required" "$work/PKTool.elf"; then
