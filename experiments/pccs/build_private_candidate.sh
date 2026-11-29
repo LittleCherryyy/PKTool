@@ -29,7 +29,8 @@ if [ "$branch" != "dev/vpt035-private-test-build" ] && [ "$branch" != "dev/vpt03
    [ "$branch" != "dev/vpt038-destination-repair" ] &&
    [ "$branch" != "dev/vpt040-startup-cache-and-ui" ] &&
    [ "$branch" != "dev/vpt041-seamless-completion" ] &&
-   [ "$branch" != "dev/vpt042-dynamic-transfer" ]; then
+   [ "$branch" != "dev/vpt042-dynamic-transfer" ] &&
+   [ "$branch" != "dev/vpt043-ball-transformation-timing" ]; then
     echo "Checkout a private VPT035/VPT036/VPT037 test branch first (current: $branch)." >&2
     exit 2
 fi
@@ -45,6 +46,12 @@ PY
 # Keep filename and checked-out source branch consistent. A filename is
 # not a version selector: the private build always archives the CURRENT HEAD.
 case "$(basename "$output" | tr '[:upper:]' '[:lower:]')" in
+  *vpt043*|*v043*|*balltiming*)
+    if [ "$branch" != "dev/vpt043-ball-transformation-timing" ]; then
+        echo "ERROR: VPT043 filename requires dev/vpt043-ball-transformation-timing." >&2
+        exit 2
+    fi
+    ;;
   *vpt042*|*v042*|*dynamic*)
     if [ "$branch" != "dev/vpt042-dynamic-transfer" ]; then
         echo "ERROR: VPT042 filename requires dev/vpt042-dynamic-transfer." >&2
@@ -102,6 +109,7 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     build_id="VPT040-Preload"
     if [ "$branch" = "dev/vpt041-seamless-completion" ]; then build_id="VPT041-Finish"; fi
     if [ "$branch" = "dev/vpt042-dynamic-transfer" ]; then build_id="VPT042-Dynamic"; fi
+    if [ "$branch" = "dev/vpt043-ball-transformation-timing" ]; then build_id="VPT043-BallTiming"; fi
     CI= VPT_KEEP_LOCAL=1 VPT_PRIVATE_BUILD_ID="$build_id" bash experiments/pccs/build_arm9_probe.sh
     test -s PKTool.nds
     # A working ARM9 probe is required, not a base PKTool-only build.
@@ -110,6 +118,20 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     # A different filename alone does not establish the themed build.
     # Refuse to produce a misleading VPT036 binary if this compiled ELF
     # does not contain the new UI and its explicit on-screen version ID.
+    if [ "$branch" = "dev/vpt043-ball-transformation-timing" ]; then
+        for required in 'VPT043-BallTiming' 'Entering the special Ball' 'A mysterious transformation!' 'The new Pokemon emerges!' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
+            if ! grep -aFq "$required" "$work/PKTool.elf"; then
+                echo "ERROR: VPT043 ARM9 marker missing: $required" >&2
+                exit 1
+            fi
+        done
+        if grep -aFq 'Writing journal...' "$work/PKTool.elf" ||
+           grep -aFq 'Ready to write both saves' "$work/PKTool.elf"; then
+            echo "ERROR: VPT043 exposed an internal save screen" >&2
+            exit 1
+        fi
+        echo "PASS: VPT043 Ball Transformation Timing, closed-Ball commit and slow verified reveal"
+    fi
     if [ "$branch" = "dev/vpt042-dynamic-transfer" ]; then
         for required in 'VPT042-Dynamic' 'Almost there!' 'Your Pokemon arrived safely!' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
             if ! grep -aFq "$required" "$work/PKTool.elf"; then
