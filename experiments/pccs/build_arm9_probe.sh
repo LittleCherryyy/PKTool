@@ -39,18 +39,19 @@ python3 - "$work/arm9" <<'PY'
 import pathlib, sys, os
 root = pathlib.Path(sys.argv[1])
 build_id = os.environ.get("VPT_PRIVATE_BUILD_ID", "VPT040-Preload")
-assert build_id in ("VPT040-Preload", "VPT041-Finish")
+assert build_id in ("VPT040-Preload", "VPT041-Finish", "VPT042-Dynamic")
 is_v041 = build_id == "VPT041-Finish"
+is_v042 = build_id == "VPT042-Dynamic"
 p = pathlib.Path("Makefile")
 s = p.read_text()
 # Distinct icon/banner title in TWiLight Menu++ to prevent mistaken launch
 # of an older VPT036 ROM with the same generic "PKTool" display name.
 banner = "GAME_TITLE     := PKTool"
 assert s.count(banner) == 1
-s = s.replace(banner, "GAME_TITLE     := PKTool V041" if is_v041 else "GAME_TITLE     := PKTool V040")
+s = s.replace(banner, "GAME_TITLE     := PKTool V042" if is_v042 else "GAME_TITLE     := PKTool V041" if is_v041 else "GAME_TITLE     := PKTool V040")
 subtitle = "GAME_SUBTITLE1 := Pokemon save editor"
 assert s.count(subtitle) == 1
-s = s.replace(subtitle, "GAME_SUBTITLE1 := Seamless Transporter" if is_v041 else "GAME_SUBTITLE1 := Fast startup and Unova")
+s = s.replace(subtitle, "GAME_SUBTITLE1 := Dynamic Transfer Ball" if is_v042 else "GAME_SUBTITLE1 := Seamless Transporter" if is_v041 else "GAME_SUBTITLE1 := Fast startup and Unova")
 a = "LIBDIRS := $(LIBNDS) $(PORTLIBS)"
 b = "LIBS := -lfilesystem -lfat -lnds9"
 assert s.count(a) == s.count(b) == 1
