@@ -598,19 +598,37 @@ int main() {
         app.draw(tc,bc);
         REQUIRE(countColor(top,srcColor)>=100);
         REQUIRE(countColor(top,dstColor)==0);
-        // The animated special Ball has distinct red/white shells around
-        // the incoming source artwork. Reopening reveals the GBA sprite.
-        for(int i=0;i<125;++i) app.update({});
-        app.draw(tc,bc);
+        // VPT043: the special Ball is OPEN throughout departure and approach.
+        // Nothing is written while the old artwork is still approaching it.
         REQUIRE(countColor(bottom,gfx::rgb(226,65,81))>30);
         REQUIRE(countColor(bottom,gfx::rgb(246,244,230))>30);
-        for(int i=0;i<50;++i) app.update({});
+        for(int i=0;i<125;++i) app.update({});
         app.draw(tc,bc);
-        REQUIRE(countColor(top,dstColor)>=100);
-        REQUIRE(countColor(top,srcColor)==0);
+        REQUIRE(countColor(top,dstColor)==0);
         REQUIRE(!io::fileExists(journal)&&same(source,sb)&&same(destination,db));
-        // Natural completion has the same seamless result as A-to-skip.
-        // Never enter a separate frame for the internal journal write.
+
+        // At ~240 frames the Ball has closed around the old sprite, but
+        // the journal has NOT started; the reveal remains safely locked.
+        for(int i=0;i<115;++i) app.update({});
+        REQUIRE(std::string(app.screenName())=="Transporter");
+        app.draw(tc,bc);
+        REQUIRE(countColor(top,dstColor)==0);
+        REQUIRE(!io::fileExists(journal)&&same(source,sb)&&same(destination,db));
+        // The backend commit occurs WHILE the Ball is sealed, not after
+        // the 8-second animation. Reopening is still ahead of us.
+        for(int i=0;i<32;++i) app.update({});
+        REQUIRE(std::string(app.screenName())=="Transporter");
+        REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Completed);
+        REQUIRE(!same(source,sb)&&!same(destination,db));
+        app.draw(tc,bc);
+        REQUIRE(countColor(top,dstColor)==0);
+        // Only after the verified checkpoint may the new sprite appear.
+        for(int i=0;i<85;++i) app.update({});
+        app.draw(tc,bc);
+        REQUIRE(countColor(bottom,dstColor)>=100);
+        REQUIRE(countColor(top,srcColor)==0);
+        REQUIRE(std::string(app.screenName())=="Transporter");
+        // Natural completion follows the full cinematic, no technical screen.
         for(int i=0;i<800&&std::string(app.screenName())=="Transporter";++i)
             app.update({});
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
