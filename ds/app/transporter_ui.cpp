@@ -245,7 +245,7 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
     bottom.text(kFontSmall,0,148,256,Align::Center,"Recovery writes not enabled in this build",kYellow);
 #endif
 }
-void App::runTransferRecovery() {
+void App::runTransferRecovery(pokemon::pccs_bridge::ProgressSink progress) {
 #ifdef VPT_TRANSPORTER_WRITE
     namespace br=pokemon::pccs_bridge;
     if(refreshTransferGate()) return;
@@ -253,7 +253,7 @@ void App::runTransferRecovery() {
     auto j=activeTransferPath();
     br::JournalResult r{br::JournalStatus::Conflict,"Conflicting transaction; no writes"};
     if(transferStartup_.state==br::StartupState::Pending)
-        r=br::recoverActiveJournal(j);
+        r=br::recoverActiveJournal(j,progress);
     else if(transferStartup_.state==br::StartupState::Completed)
         r=br::archiveActiveJournal(j);
     const auto source=transferStartup_.source,destination=transferStartup_.destination;
@@ -286,7 +286,11 @@ void App::commitTransporter() {
     auto j=activeTransferPath();
     auto dir=j.substr(0,j.find_last_of('/'));
     if(!io::makeDirectories(dir)) {transportMessage_="Could not prepare transfer. Check the SD card.";return;}
-    auto r=transportReview_->persist(j);
+    const pokemon::pccs_bridge::ProgressSink progress{
+        [](void* context){static_cast<App*>(context)->transferProgressFrame();},this
+    };
+    transferProgressFrame();
+    auto r=transportReview_->persist(j,progress);
     // Drop the reviewed snapshots before loading the recovery journal.
     transportReview_.reset();transportAccepted_=false;
     if(r.status!=pokemon::pccs_bridge::JournalStatus::Complete) {
@@ -297,7 +301,7 @@ void App::commitTransporter() {
     }
     // The transfer is persisted and verified here, with no technical UI frame.
     // The completion screen stays visible until Continue (A) safely archives.
-    runTransferRecovery();
+    runTransferRecovery(progress);
 #endif
 }
 void App::openTransporter() {
