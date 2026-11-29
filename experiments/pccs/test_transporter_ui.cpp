@@ -600,6 +600,7 @@ int main() {
         struct CapturedSpriteProbe {
             ui::App* app=nullptr;
             bool sawOriginalInside=false;
+            std::vector<ui::TransferCue> soundEvents;
         } captured;
         vc.transferFrame=[](void* context) {
             auto& p=*static_cast<CapturedSpriteProbe*>(context);
@@ -614,6 +615,10 @@ int main() {
                 p.sawOriginalInside=true;
         };
         vc.transferFrameContext=&captured;
+        vc.transferCue=[](void* context,ui::TransferCue cue) {
+            static_cast<CapturedSpriteProbe*>(context)->soundEvents.push_back(cue);
+        };
+        vc.transferCueContext=&captured;
         const auto journal=vc.dataDir+"/transporter/active.vpt";
         ui::App app(vc);captured.app=&app;
         press(app,ui::kKeyY);
@@ -662,6 +667,13 @@ int main() {
             app.update({});
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Completed);
+        const auto& cues=captured.soundEvents;
+        REQUIRE(cues.size()==5);
+        REQUIRE(cues[0]==ui::TransferCue::Depart);
+        REQUIRE(cues[1]==ui::TransferCue::Capture);
+        REQUIRE(cues[2]==ui::TransferCue::Transform);
+        REQUIRE(cues[3]==ui::TransferCue::Reveal);
+        REQUIRE(cues[4]==ui::TransferCue::Arrive);
         press(app,ui::kKeyA);  // Archive safely; the next test has no open journal.
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Clear);
     }
