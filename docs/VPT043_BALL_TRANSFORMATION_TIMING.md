@@ -37,6 +37,12 @@ chunk can refresh a red/white sealed Ball with energy rings and visual pulses.
 This is not concurrent writing. Individual filesystem calls may hold one
 frame until they return.
 
+Before the journal is written, the original sprite is condensed into an
+**800-byte read-only silhouette buffer**. The closed Ball's glowing circular
+window displays this actual Pokémon silhouette through the effect. Progress
+frames draw the tiny buffer and software primitives without reopening sprites
+or save files while storage writes are underway.
+
 The `commitTransporter()` return value now explicitly signals verified
 completion, rather than inferring success from the presence of a journal.
 For multi-Pokémon transfers, the **entire reviewed batch is saved atomically at
