@@ -36,18 +36,21 @@ done
 # the interactive diagnostic is compiled only with VPT_BOOT_DIAGNOSTIC.
 # Changes below apply only to this disposable CI checkout, not the source tree.
 python3 - "$work/arm9" <<'PY'
-import pathlib, sys
+import pathlib, sys, os
 root = pathlib.Path(sys.argv[1])
+build_id = os.environ.get("VPT_PRIVATE_BUILD_ID", "VPT040-Preload")
+assert build_id in ("VPT040-Preload", "VPT041-Finish")
+is_v041 = build_id == "VPT041-Finish"
 p = pathlib.Path("Makefile")
 s = p.read_text()
 # Distinct icon/banner title in TWiLight Menu++ to prevent mistaken launch
 # of an older VPT036 ROM with the same generic "PKTool" display name.
 banner = "GAME_TITLE     := PKTool"
 assert s.count(banner) == 1
-s = s.replace(banner, "GAME_TITLE     := PKTool V040")
+s = s.replace(banner, "GAME_TITLE     := PKTool V041" if is_v041 else "GAME_TITLE     := PKTool V040")
 subtitle = "GAME_SUBTITLE1 := Pokemon save editor"
 assert s.count(subtitle) == 1
-s = s.replace(subtitle, "GAME_SUBTITLE1 := Fast startup and Unova")
+s = s.replace(subtitle, "GAME_SUBTITLE1 := Seamless Transporter" if is_v041 else "GAME_SUBTITLE1 := Fast startup and Unova")
 a = "LIBDIRS := $(LIBNDS) $(PORTLIBS)"
 b = "LIBS := -lfilesystem -lfat -lnds9"
 assert s.count(a) == s.count(b) == 1
@@ -56,7 +59,7 @@ p = pathlib.Path("ds/main.cpp")
 s = p.read_text()
 a = "int main() {"
 assert s.count(a) == 1
-p.write_text(s.replace(a, "void vptArm9Probe();\n\nint main() {\n    vptArm9Probe();").replace("config.storageReady = fatInitDefault();", "config.storageReady = fatInitDefault();\n    config.transporterPreview = isDSiMode();\n    if (config.transporterPreview) {\n        config.scanRoot = \"sd:/\";\n        config.dataDir = \"sd:/PKTOOL\";\n    }\n    config.version = \"VPT040-Preload\";"))
+p.write_text(s.replace(a, "void vptArm9Probe();\n\nint main() {\n    vptArm9Probe();").replace("config.storageReady = fatInitDefault();", "config.storageReady = fatInitDefault();\n    config.transporterPreview = isDSiMode();\n    if (config.transporterPreview) {\n        config.scanRoot = \"sd:/\";\n        config.dataDir = \"sd:/PKTOOL\";\n    }\n    config.version = \"" + build_id + "\";"))
 pathlib.Path("ds/vpt_arm9_bridge.cpp").write_text('#include "../experiments/pccs/pccs_bridge.cpp"\n')
 pathlib.Path("ds/vpt_arm9_stage.cpp").write_text('#include "../experiments/pccs/stage_transfer.cpp"\n')
 pathlib.Path("ds/vpt_arm9_journal.cpp").write_text('#include "../experiments/pccs/transfer_journal.cpp"\n')
