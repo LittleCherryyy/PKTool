@@ -751,20 +751,43 @@ bool App::updateFrame(const Input& rawInput) {
         redraw_=true;
         return true;
     }
-    // Animation is a pre-commit presentation; persistence starts only after
-    // it ends, on the same frame, without an intermediate technical screen.
+    // The old Pokemon is captured first. With the Ball fully closed, perform
+    // the journal and exact readback (in the same ARM9 thread). Only a verified
+    // commit unlocks the slow opening and destination-art reveal.
     if(transportAnimating_) {
-        if(frame_-transportAnimationStart_>=transportAnimationDuration() || (rawInput.pressed&(kKeyA|kKeyStart))) {
-            // After the arrival sequence, hold the animated transporter while
-            // the SD writer runs. The platform receives visual heartbeats
-            // between I/O chunks; no parallel writer or extra save copies.
-            transportAnimating_=false;
+        const uint32_t elapsed=frame_-transportAnimationStart_;
+        const bool skip=(rawInput.pressed&(kKeyA|kKeyStart))!=0;
+        if(!transportAnimationCommitDone_ &&
+           (elapsed>=transport_visual::kCommitFrame || skip)) {
             transportCommitting_=true;
             transportCommitPulse_=0;
-            commitTransporter();
+            const bool verified=commitTransporter();
             transportCommitting_=false;
+            if(verified) {
+                transportAnimationCommitDone_=true;
+                // Recovery remains locked in-memory, but its success screen
+                // waits for the ball to reopen and the new sprite to arrive.
+                if(skip) {
+                    transportAnimating_=false;
+                    screen_=Screen::TransferRecovery;
+                } else {
+                    screen_=Screen::Transporter;
+                }
+            } else {
+                transportAnimating_=false;
+                if(screen_==Screen::Transporter)
+                    showMessage("Transfer not completed",transportMessage_.empty()?
+                        "Check the SD card and try again.":transportMessage_);
+            }
             redraw_=true;
-        } else if((frame_-transportAnimationStart_)%3==0) redraw_=true;
+            return true;
+        }
+        if(transportAnimationCommitDone_ &&
+           (elapsed>=transportAnimationDuration() || skip)) {
+            transportAnimating_=false;
+            screen_=Screen::TransferRecovery;
+            redraw_=true;
+        } else if((elapsed%3)==0) redraw_=true;
         return true;
     }
     // Recovery is modal, before pending writes, touch routing or any editor action.
