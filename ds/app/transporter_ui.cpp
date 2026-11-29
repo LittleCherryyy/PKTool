@@ -344,6 +344,7 @@ void App::openTransporter() {
     transportEntries_.clear();transportReviewPairs_.clear();
     transportRepairIndices_.clear();transportRepairFocus_=0;transportRepairScroll_=0;
     transportBoxSpecies_.clear();transportAnimating_=false;transportAnimationCommitDone_=false;
+    ballSilhouette_.fill(0);ballSilhouetteReady_=false;
     transportMessage_.clear();transportAccepted_=false;transportConfirm_=false;
     screen_=Screen::Transporter;
     syncTransportCatalog();
