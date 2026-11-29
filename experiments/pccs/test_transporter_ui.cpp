@@ -132,10 +132,10 @@ int main() {
             p.app->draw(tc,bc);
             if(countColor(bottom,gfx::rgb(226,65,81))>40)
                 p.sawBall=true;
-            // The SD progress renderer must keep the Ball SEALED during
-            // the actual write. At (128,66) a closed Ball has a white centre;
-            // an open Ball shows its gold interior instead.
-            if(bottom[66*256+128]==gfx::rgb(246,244,230))
+            // During a real write the Ball is sealed, not showing the
+            // golden gap of an open Ball. With sprite art present its centre
+            // also contains a translucent captured Pokemon silhouette.
+            if(bottom[66*256+128]!=gfx::rgb(251,216,107))
                 p.sawSealedBall=true;
         };
         animated.transferFrameContext=&probe;
