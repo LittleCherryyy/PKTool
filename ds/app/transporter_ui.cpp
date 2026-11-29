@@ -1139,35 +1139,39 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     const bool finale=elapsed>=count*kLinkFramesPerPokemon;
     const size_t idx=count?std::min(count-1,static_cast<size_t>(elapsed/kLinkFramesPerPokemon)):0;
     const uint8_t generation=idx<transportEntries_.size()?transportEntries_[idx].mon.format:transportGeneration_;
-    const uint32_t phase=finale?239:elapsed%kLinkFramesPerPokemon;
+    const uint32_t phase=finale?visual::kLinkFramesPerPokemon-1:
+                         elapsed%kLinkFramesPerPokemon;
     const auto step=visual::linkStage(phase);
     const bool departure=step==visual::LinkStage::Departure;
     const bool outbound=step==visual::LinkStage::Outbound;
     const bool change=step==visual::LinkStage::Transform;
     const bool inbound=step==visual::LinkStage::Inbound;
     const bool arrival=step==visual::LinkStage::Arrival;
-    const bool after=visual::destinationArt(phase);
+    // Never render converted artwork during the first capture before its
+    // journal has completed and both images have passed exact verification.
+    const bool after=visual::destinationArt(phase)&&transportAnimationCommitDone_;
+    const int opening=visual::ballOpening(phase);
+    const int topOpening=opening*13/visual::kBallMaxOpening;
+    const int bottomOpening=opening*21/visual::kBallMaxOpening;
+    const bool sealed=change&&opening==0;
     const char* stage=finale?"ALMOST THERE!":departure?"READY FOR TRANSFER":
-                      outbound?"LEAVING GAME BOY":change?"A NEW GENERATION":
-                      inbound?"ON THE WAY TO GBA":"WELCOME TO GBA";
-    top.clear(kBackground);
-    bottom.clear(kBackground);
+        outbound?"LEAVING GAME BOY":change?(after?"THE NEW POKEMON!":"A NEW GENERATION"):
+        inbound?"ON THE WAY TO GBA":"WELCOME TO GBA";
+
+    top.clear(kBackground);bottom.clear(kBackground);
     top.text(kFontLarge,0,8,256,Align::Center,stage,kText);
     const auto srcModel=visual::console(transportSourceVisual_.edition);
     const auto dstModel=visual::console(transportDestVisual_.edition);
     const auto src=drawLinkConsole(top,srcModel,true);
     const auto dst=drawLinkConsole(top,dstModel,false);
-    // One slim cable is visually continuous behind the ball.
     top.fillRect(91,82,74,7,kPanelDark);
     top.hline(91,85,74,kAccent);
     top.fillRect(90,80,4,10,kMuted);
     top.fillRect(162,80,4,10,kMuted);
-    int ballOpening=0;
-    if(change) {
-        const int t=static_cast<int>(phase-120);
-        ballOpening=t<12?std::max(0,12-t):t<20?0:std::min(12,(t-20)*2);
-    }
-    drawSpecialTransferBall(top,128,85,17,ballOpening/2,elapsed);
+    // The caps are already OPEN while the player watches the source sprite.
+    drawSpecialTransferBall(top,128,85,17,topOpening,elapsed);
+    if(sealed) drawTransferEnergy(top,128,85,20,elapsed);
+
     if(count) {
         const auto& mon=transportResultMons_[idx];
         const auto& original=idx<transportEntries_.size()?transportEntries_[idx].mon:mon;
@@ -1180,13 +1184,16 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
         } else if(outbound||inbound) {
             const int cx=visual::cableX(phase);
             top.hline(92,85,std::max(0,cx-92),kAccent);
-            drawTransportSprite(top,outbound?original:mon,cx-12,73,24,24,outbound?generation:3,false,
+            drawTransportSprite(top,outbound?original:mon,cx-12,73,24,24,
+                                outbound?generation:3,false,
                                 outbound?transportSourceVisual_:transportDestVisual_);
-        } else if(change && ballOpening>=6) {
-            // Old sprite enters before closure; converted art appears only
-            // after the ball has closed and reopened.
-            drawTransportSprite(top,after?mon:original,119,75,18,20,
-                                after?3:generation,false,after?transportDestVisual_:transportSourceVisual_);
+        } else if(change&&opening>5&&
+                  (phase<visual::kBallClosedAt||after)) {
+            const int size=phase<visual::kBallClosedAt?
+                std::max(11,20-static_cast<int>((phase-visual::kCaptureStart)/5)):19;
+            drawTransportSprite(top,after?mon:original,128-size/2,85-size/2,size,size,
+                                after?3:generation,false,
+                                after?transportDestVisual_:transportSourceVisual_);
         }
         top.text(kFontSmall,0,155,102,Align::Center,visual::consoleName(srcModel),kMuted);
         top.text(kFontSmall,154,155,102,Align::Center,visual::consoleName(dstModel),kMuted);
@@ -1195,41 +1202,52 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
         top.text(kFontSmall,0,180,256,Align::Center,
                  finale?"One moment...":std::to_string(idx+1)+" / "+std::to_string(count)+" Pokemon",kAccent);
 
-        // Matching scale and alignment on both screens. The large ball is
-        // the focus during conversion rather than a generic blue rectangle.
         bottom.roundRect(8,6,240,126,kBorder,kPanel,2);
         if(change) {
-            const int t=static_cast<int>(phase-120);
-            drawSpecialTransferBall(bottom,128,66,35,ballOpening,elapsed);
-            if(ballOpening>0) {
-                // Source sprite actually travels into the open Ball as the
-                // caps close; the new sprite emerges as the caps reopen.
-                const int x=after?102+ballOpening*6:18+(12-ballOpening)*6;
-                drawTransportSprite(bottom,after?mon:original,x,23,68,84,after?3:generation,true,
-                                    after?transportDestVisual_:transportSourceVisual_);
-            }
-            if(t>=11&&t<21) {
-                const int flash=std::max(0,16-std::abs(t-16)*3);
-                bottom.blendRect(88,25,80,83,rgb(255,255,255),flash);
+            // The bottom screen presents the full capture/transform/reveal
+            // slowly, rather than replacing a large old sprite in 0.5 seconds.
+            drawSpecialTransferBall(bottom,128,66,35,bottomOpening,elapsed);
+            if(sealed) drawTransferEnergy(bottom,128,66,38,elapsed);
+            if(opening>6&&(phase<visual::kBallClosedAt||after)) {
+                const bool sourceSprite=phase<visual::kBallClosedAt;
+                const uint32_t into=sourceSprite?phase-visual::kCaptureStart:0;
+                const int w=sourceSprite?std::max(26,68-static_cast<int>(into)):63;
+                const int h=sourceSprite?std::max(35,82-static_cast<int>(into)):80;
+                const int cx=sourceSprite?128:128+static_cast<int>(phase-visual::kRevealAt)/3;
+                // Artwork is clipped to the opening: it visibly disappears
+                // BEHIND the closing caps, and emerges on the other side.
+                bottom.setClip(86,66-bottomOpening,84,2*bottomOpening);
+                drawTransportSprite(bottom,sourceSprite?original:mon,cx-w/2,66-h/2,w,h,
+                                    sourceSprite?generation:3,true,
+                                    sourceSprite?transportSourceVisual_:transportDestVisual_);
+                bottom.resetClip();
             }
             bottom.text(kFontSmall,9,111,238,Align::Center,
-                        after?"A new form is revealed!":"A special Ball transforms your Pokemon",kText);
+                after?"The new Pokemon emerges!":
+                phase<visual::kBallClosedAt?"Entering the special Ball":
+                phase<visual::kBallReopenAt?"A mysterious transformation!":
+                "The special Ball is opening!",kText);
         } else if(outbound||inbound) {
             const int cx=visual::previewX(phase);
             bottom.hline(24,65,208,kAccent);
-            drawSpecialTransferBall(bottom,128,65,24,0,elapsed);
-            drawTransportSprite(bottom,outbound?original:mon,cx-32,21,64,88,
+            drawSpecialTransferBall(bottom,128,65,24,opening*15/visual::kBallMaxOpening,elapsed);
+            drawTransportSprite(bottom,outbound?original:mon,cx-32,23,64,86,
                                 outbound?generation:3,true,
                                 outbound?transportSourceVisual_:transportDestVisual_);
         } else {
-            drawTransportSprite(bottom,after?mon:original,79,16,98,105,
+            // Longer opening and arrival holds give the lower screen enough
+            // time to display both sprite generations clearly.
+            drawSpecialTransferBall(bottom,128,65,24,
+                opening*15/visual::kBallMaxOpening,elapsed);
+            drawTransportSprite(bottom,after?mon:original,79,15,98,105,
                                 after?3:generation,true,
                                 after?transportDestVisual_:transportSourceVisual_);
         }
         bottom.text(kFontLarge,8,136,240,Align::Center,
                     finale?"Nearly complete!":after?mon.nickname:original.nickname,kText);
         bottom.text(kFontSmall,8,152,240,Align::Center,
-                    finale?"A new adventure awaits":change?"Watch the special Ball!":
+                    finale?"A new adventure awaits":sealed?"Transformation in progress":
+                    change?(after?"New generation artwork":"Watch the special Ball"):
                     outbound?"From the original game":inbound?"To the new generation":
                     arrival?"Welcome to your new home":"Your Pokemon is ready",kMuted);
     }
@@ -1237,7 +1255,6 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     bottom.fillRect(15,166,static_cast<int>(226*elapsed/std::max<uint32_t>(1,duration-1)),4,kAccent);
     bottom.text(kFontSmall,0,179,256,Align::Center,"A / START: Skip",kMuted);
 }
-
 void App::drawTransporter(Canvas& top,Canvas& bottom) {
     if(transportAnimating_) {drawTransportAnimation(top,bottom);return;}
     if(transportPhase_==TransportPhase::RepairConfirm &&
