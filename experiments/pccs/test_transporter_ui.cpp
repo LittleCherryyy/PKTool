@@ -578,6 +578,42 @@ int main() {
         REQUIRE(fresh.transporterChoosingEdition());
         pressRaw(fresh,ui::kKeyB);REQUIRE(!fresh.transporterChoosingEdition()&&fresh.transporterRows().size()==1);
     }
+    // VPT044: a Gen II Mail attachment is not a normal held item. Mail
+    // has separately stored message content; rejecting automatic removal
+    // protects it. Pressing Repair must not fabricate a legal conversion.
+    {
+        const auto mailRoot=root+"/mail-guard";
+        REQUIRE(io::makeDirectories(mailRoot));
+        auto gs=sv::loadSaveFile(fakegb::blankGen2(fakegb::kGen2Gs));
+        auto em=sv::loadSaveFile(fake::blankGen3(sv::Game::Emerald));
+        REQUIRE(gs&&em);
+        uint16_t mailId=0;
+        for(uint16_t id=1;id<256;++id)
+            if(gs->itemName(id).find("Mail")!=std::string::npos) {
+                mailId=id;break;
+            }
+        REQUIRE(mailId>0);
+        tr.version=39;
+        pk::create4::encode(pk::create4::newPokemon(tr,21,5,255),raw.data());
+        raw[1]=static_cast<uint8_t>(mailId);
+        REQUIRE(gs->writeBoxSlot(0,0,raw.data()));
+        gs->refreshChecksums();em->refreshChecksums();
+        const auto source=mailRoot+"/silver.sav";
+        const auto dest=mailRoot+"/emerald.sav";
+        const auto sourceBytes=gs->data(),destBytes=em->data();
+        REQUIRE(put(source,sourceBytes)&&put(dest,destBytes));
+        br::ReviewedBatch batch(source,dest,sourceBytes,destBytes,
+            {{{0,0},{0,0}}},2);
+        for(int i=0;i<100&&!batch.step();++i) {}
+        std::string error;
+        std::vector<std::string> notes;
+        std::vector<br::EntryReview> entries;
+        auto repair=batch.take(error,notes,&entries);
+        REQUIRE(!repair&&entries.size()==1);
+        REQUIRE(!entries[0].ready&&!entries[0].repairAvailable);
+        REQUIRE(entries[0].error.find("Mail")!=std::string::npos);
+        REQUIRE(same(source,sourceBytes)&&same(dest,destBytes));
+    }
     // VPT034 end-to-end visual regression. The art packs use different solid
     // synthetic colors, so a pixel readback proves that the *actual* edition
     // sprite changes at the centre instead of a Pokeball proxy. Every frame
