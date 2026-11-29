@@ -152,7 +152,9 @@ int main() {
         press(app,ui::kKeyStart);
         press(app,ui::kKeyStart);
         REQUIRE(!io::fileExists(j)&&same(a,sb)&&same(b,db));
-        press(app,ui::kKeyA); // skip visual link animation, commit next frame
+        // VPT041: the very same frame that ends the link animation must
+        // finish the write and show success, without a journal overlay.
+        REQUIRE(app.update({ui::kKeyA,ui::kKeyA})); // skip link animation
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
         REQUIRE(br::inspectActiveJournal(j).state==br::StartupState::Completed);
         REQUIRE(!app.openSave(a));
@@ -583,7 +585,10 @@ int main() {
         REQUIRE(countColor(top,dstColor)>=100);
         REQUIRE(countColor(top,srcColor)==0);
         REQUIRE(!io::fileExists(journal)&&same(source,sb)&&same(destination,db));
-        press(app,ui::kKeyA);  // Skip remaining animation; commit exact review.
+        // Natural completion has the same seamless result as A-to-skip.
+        // Never enter a separate frame for the internal journal write.
+        for(int i=0;i<800&&std::string(app.screenName())=="Transporter";++i)
+            app.update({});
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Completed);
         press(app,ui::kKeyA);  // Archive safely; the next test has no open journal.
