@@ -79,6 +79,38 @@ ConsoleScreen drawLinkConsole(gfx::Canvas& c,visual::Console model,bool source) 
     c.fillCircle(x+75,106,2,kGreen);
     return {x+21,63,45,39};
 }
+// Two moving caps and an illuminated core: the source sprite is absorbed by
+// this special Transfer Ball and the destination sprite emerges on reopening.
+// All art is generated from primitives; no extra NitroFS/SD reads per frame.
+void drawSpecialTransferBall(gfx::Canvas& c,int cx,int cy,int radius,int opening,uint32_t pulse) {
+    const Color shell=rgb(29,39,66),red=rgb(226,65,81),white=rgb(246,244,230);
+    const Color teal=rgb(72,207,213),gold=rgb(251,216,107);
+    c.fillCircle(cx,cy,std::max(1,radius-4),rgb(22,83,109));
+    const int glow=(static_cast<int>(pulse%12)<6)?radius-5:radius-7;
+    c.circle(cx,cy,std::max(2,glow),teal);
+    c.fillCircle(cx,cy,std::max(2,radius/4),gold);
+    const int outside=radius*radius,inside=(radius-2)*(radius-2);
+    for(int y=-radius;y<=radius;++y) for(int x=-radius;x<=radius;++x) {
+        const int d=x*x+y*y;
+        if(d>outside) continue;
+        const int offset=y<0?-opening:opening;
+        const bool rim=d>=inside;
+        const bool stripe=std::abs(y)<=1;
+        const Color color=rim?shell:stripe?shell:(y<0?red:white);
+        c.pixel(cx+x,cy+y+offset,color);
+        if(y<0 && x<-radius/3 && y<-radius/3 && !rim)
+            c.pixel(cx+x,cy+y+offset,rgb(252,145,153));
+    }
+    if(opening==0) {
+        c.fillCircle(cx,cy,std::max(3,radius/4),shell);
+        c.fillCircle(cx,cy,std::max(2,radius/4-2),teal);
+        c.fillCircle(cx,cy,std::max(1,radius/8),white);
+    } else {
+        c.hline(cx-radius/3,cy,2*radius/3,gold);
+        c.fillCircle(cx-radius/2,cy,std::max(1,radius/10),teal);
+        c.fillCircle(cx+radius/2,cy,std::max(1,radius/10),teal);
+    }
+}
 void transferBall(gfx::Canvas& c,int x,int y,int radius) {
     c.fillCircle(x,y,radius,kText);
     for(int dy=-radius;dy<0;++dy)
