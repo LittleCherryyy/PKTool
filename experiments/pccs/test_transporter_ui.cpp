@@ -120,6 +120,7 @@ int main() {
             ui::App* app=nullptr;
             size_t frames=0;
             bool sawBall=false;
+            bool sawSealedBall=false;
         } probe;
         ui::Config animated=cfg;
         animated.transferFrame=[](void* context) {
@@ -131,6 +132,11 @@ int main() {
             p.app->draw(tc,bc);
             if(countColor(bottom,gfx::rgb(226,65,81))>40)
                 p.sawBall=true;
+            // The SD progress renderer must keep the Ball SEALED during
+            // the actual write. At (128,66) a closed Ball has a white centre;
+            // an open Ball shows its gold interior instead.
+            if(bottom[66*256+128]==gfx::rgb(246,244,230))
+                p.sawSealedBall=true;
         };
         animated.transferFrameContext=&probe;
         ui::App app(animated);
@@ -175,7 +181,7 @@ int main() {
         REQUIRE(app.update({ui::kKeyA,ui::kKeyA})); // skip link animation
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
         REQUIRE(br::inspectActiveJournal(j).state==br::StartupState::Completed);
-        REQUIRE(probe.frames>2 && probe.sawBall);
+        REQUIRE(probe.frames>2 && probe.sawBall && probe.sawSealedBall);
         REQUIRE(!app.openSave(a));
         REQUIRE(!same(a,sb)&&!same(b,db));
     }
