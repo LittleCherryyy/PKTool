@@ -755,11 +755,14 @@ bool App::updateFrame(const Input& rawInput) {
     // it ends, on the same frame, without an intermediate technical screen.
     if(transportAnimating_) {
         if(frame_-transportAnimationStart_>=transportAnimationDuration() || (rawInput.pressed&(kKeyA|kKeyStart))) {
+            // After the arrival sequence, hold the animated transporter while
+            // the SD writer runs. The platform receives visual heartbeats
+            // between I/O chunks; no parallel writer or extra save copies.
             transportAnimating_=false;
-            // Keep the link animation visible during synchronous SD writes.
-            // commitTransporter validates both saves and opens the completed
-            // or recovery screen before another frame can be presented.
+            transportCommitting_=true;
+            transportCommitPulse_=0;
             commitTransporter();
+            transportCommitting_=false;
             redraw_=true;
         } else if((frame_-transportAnimationStart_)%3==0) redraw_=true;
         return true;
