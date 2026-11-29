@@ -67,6 +67,24 @@ void present(uint16_t* topVram, uint16_t* bottomVram) {
     dmaCopy(g_bottomBuffer, bottomVram, kScreenBytes);
 }
 
+#ifdef VPT_TRANSPORTER_PREVIEW
+struct TransferFrameContext {
+    ui::App* app;
+    gfx::Canvas* top;
+    gfx::Canvas* bottom;
+    uint16_t* topVram;
+    uint16_t* bottomVram;
+};
+void presentTransferFrame(void* ctx) {
+    auto& c=*static_cast<TransferFrameContext*>(ctx);
+    // Called on ARM9 by the same update() that owns the SD transaction,
+    // between I/O chunks only. Do not scan keys or reenter app.update().
+    c.app->draw(*c.top,*c.bottom);
+    swiWaitForVBlank();
+    present(c.topVram,c.bottomVram);
+}
+#endif
+
 // Free heap: what malloc has handed back plus what it can still grow into.
 size_t freeMemory() {
     struct mallinfo info = mallinfo();
@@ -150,7 +168,15 @@ int main() {
     }
     BG_PALETTE[0] = ui::detail::kBackground & 0x7FFF;  // backdrop the fade blends towards
     BG_PALETTE_SUB[0] = ui::detail::kBackground & 0x7FFF;
+#ifdef VPT_TRANSPORTER_PREVIEW
+    TransferFrameContext transferFrame{nullptr,&top,&bottom,topVram,bottomVram};
+    config.transferFrame=presentTransferFrame;
+    config.transferFrameContext=&transferFrame;
+#endif
     ui::App app(config);
+#ifdef VPT_TRANSPORTER_PREVIEW
+    transferFrame.app=&app;
+#endif
 
     keysSetRepeat(15, 3);  // held D-pad: first repeat after 1/4 s, then 20 per second
     while (pmMainLoop()) {
