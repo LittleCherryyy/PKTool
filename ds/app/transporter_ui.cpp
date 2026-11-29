@@ -1235,13 +1235,16 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
                                 outbound?generation:3,true,
                                 outbound?transportSourceVisual_:transportDestVisual_);
         } else {
-            // Longer opening and arrival holds give the lower screen enough
-            // time to display both sprite generations clearly.
+            // Departure holds the original at LEFT of the already-open Ball,
+            // making the opening visible before the old sprite approaches.
+            // Arrival holds the converted artwork at RIGHT for easy reading.
+            const bool destinationHold=arrival||finale;
             drawSpecialTransferBall(bottom,128,65,24,
                 opening*15/visual::kBallMaxOpening,elapsed);
-            drawTransportSprite(bottom,after?mon:original,79,15,98,105,
-                                after?3:generation,true,
-                                after?transportDestVisual_:transportSourceVisual_);
+            drawTransportSprite(bottom,destinationHold?mon:original,
+                destinationHold?165:15,15,76,103,
+                destinationHold?3:generation,true,
+                destinationHold?transportDestVisual_:transportSourceVisual_);
         }
         bottom.text(kFontLarge,8,136,240,Align::Center,
                     finale?"Nearly complete!":after?mon.nickname:original.nickname,kText);
