@@ -189,22 +189,23 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
 #endif
         return;
     }
-    top.text(kFontLarge,8,45,240,Align::Center,"Transfer locked",kYellow);
-    marqueeActive_ |= drawMarquee(top,8,68,240,Align::Center,transferStartup_.message,kText,frame_-marqueeStart_);
+    top.text(kFontLarge,8,45,240,Align::Center,"Transfer needs attention",kYellow);
+    top.text(kFontSmall,8,68,240,Align::Center,
+        transferStartup_.state==StartupState::Pending?"Transfer was interrupted.":"Save data could not be verified.",kText);
     marqueeActive_ |= drawMarquee(top,8,87,240,Align::Left,"From: "+transferStartup_.source,kMuted,frame_-marqueeStart_);
     marqueeActive_ |= drawMarquee(top,8,101,240,Align::Left,"To: "+transferStartup_.destination,kMuted,frame_-marqueeStart_);
     top.text(kFontSmall,8,124,240,Align::Center,"Do not open either save in a game.",kYellow);
-    top.text(kFontSmall,8,140,240,Align::Center,"Keep journal and sidecar files.",kMuted);
+    top.text(kFontSmall,8,140,240,Align::Center,"Keep all save and backup files.",kMuted);
     bottom.clear(kBackground);
-    bottom.text(kFontLarge,0,44,256,Align::Center,"Editor blocked",kText);
+    bottom.text(kFontLarge,0,44,256,Align::Center,"Your Pokemon come first",kText);
 #ifdef VPT_TRANSPORTER_WRITE
     bottom.text(kFontSmall,0,70,256,Align::Center,
-        transferStartup_.state==StartupState::Pending?"X: Resume recorded transfer":
-        "Conflicting files: no writes",kYellow);
+        transferStartup_.state==StartupState::Pending?"X: Finish interrupted transfer":
+        "Save files need to be checked",kYellow);
 #else
     bottom.text(kFontSmall,0,70,256,Align::Center,"Read-only recovery inspection",kMuted);
 #endif
-    bottom.text(kFontSmall,0,102,256,Align::Center,"A: Recheck journal",kText);
+    bottom.text(kFontSmall,0,102,256,Align::Center,"A: Check again",kText);
     bottom.text(kFontSmall,0,120,256,Align::Center,"START: Exit",kText);
 #ifdef VPT_TRANSPORTER_WRITE
     bottom.text(kFontSmall,0,148,256,Align::Center,"Experimental - disposable saves only",kYellow);
@@ -243,7 +244,7 @@ void App::commitTransporter() {
     transportConfirm_=false;
     if(!refreshTransferGate()) {transportReview_.reset();return;}
     if(!transportReview_->originalsMatch()) {
-        transportMessage_="Save changed; restart preview";transportReview_.reset();transportAccepted_=false;return;
+        transportMessage_="Save changed. Choose the saves again.";transportReview_.reset();transportAccepted_=false;return;
     }
     // The animation no longer needs sprites. Release up to 128 KiB of
     // decoded art, pack indices and all open NitroFS/FAT handles before
@@ -252,12 +253,13 @@ void App::commitTransporter() {
     sprites_.clear();
     auto j=activeTransferPath();
     auto dir=j.substr(0,j.find_last_of('/'));
-    if(!io::makeDirectories(dir)) {transportMessage_="Cannot create journal directory";return;}
+    if(!io::makeDirectories(dir)) {transportMessage_="Could not prepare transfer. Check the SD card.";return;}
     auto r=transportReview_->persist(j);
     // Drop the reviewed snapshots before loading the recovery journal.
     transportReview_.reset();transportAccepted_=false;
     if(r.status!=pokemon::pccs_bridge::JournalStatus::Complete) {
-        if(refreshTransferGate()) transportMessage_=r.message;
+        if(refreshTransferGate()) transportMessage_=r.status==pokemon::pccs_bridge::JournalStatus::Conflict?
+            "Save changed. Choose the saves again.":"Transfer could not finish. Check the SD card.";
         else transferStartup_.message=r.message;
         return;
     }
