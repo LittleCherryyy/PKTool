@@ -270,13 +270,13 @@ void App::runTransferRecovery(pokemon::pccs_bridge::ProgressSink progress) {
     } else transferStartup_.message=r.message;
 #endif
 }
-void App::commitTransporter() {
+bool App::commitTransporter() {
 #ifdef VPT_TRANSPORTER_WRITE
-    if(!transportReview_||!transportAccepted_||!transportConfirm_) return;
+    if(!transportReview_||!transportAccepted_||!transportConfirm_) return false;
     transportConfirm_=false;
-    if(!refreshTransferGate()) {transportReview_.reset();return;}
+    if(!refreshTransferGate()) {transportReview_.reset();return false;}
     if(!transportReview_->originalsMatch()) {
-        transportMessage_="Save changed. Choose the saves again.";transportReview_.reset();transportAccepted_=false;return;
+        transportMessage_="Save changed. Choose the saves again.";transportReview_.reset();transportAccepted_=false;return false;
     }
     // The animation no longer needs sprites. Release up to 128 KiB of
     // decoded art, pack indices and all open NitroFS/FAT handles before
@@ -285,7 +285,7 @@ void App::commitTransporter() {
     sprites_.clear();
     auto j=activeTransferPath();
     auto dir=j.substr(0,j.find_last_of('/'));
-    if(!io::makeDirectories(dir)) {transportMessage_="Could not prepare transfer. Check the SD card.";return;}
+    if(!io::makeDirectories(dir)) {transportMessage_="Could not prepare transfer. Check the SD card.";return false;}
     const pokemon::pccs_bridge::ProgressSink progress{
         [](void* context){static_cast<App*>(context)->transferProgressFrame();},this
     };
@@ -297,11 +297,14 @@ void App::commitTransporter() {
         if(refreshTransferGate()) transportMessage_=r.status==pokemon::pccs_bridge::JournalStatus::Conflict?
             "Save changed. Choose the saves again.":"Transfer could not finish. Check the SD card.";
         else transferStartup_.message=r.message;
-        return;
+        return false;
     }
     // The transfer is persisted and verified here, with no technical UI frame.
     // The completion screen stays visible until Continue (A) safely archives.
     runTransferRecovery(progress);
+    return transferStartup_.state==pokemon::pccs_bridge::StartupState::Completed;
+#else
+    return false;
 #endif
 }
 void App::openTransporter() {
@@ -321,7 +324,7 @@ void App::openTransporter() {
     transportSelected_.clear();transportMons_.clear();transportResultMons_.clear();
     transportEntries_.clear();transportReviewPairs_.clear();
     transportRepairIndices_.clear();transportRepairFocus_=0;transportRepairScroll_=0;
-    transportBoxSpecies_.clear();transportAnimating_=false;
+    transportBoxSpecies_.clear();transportAnimating_=false;transportAnimationCommitDone_=false;
     transportMessage_.clear();transportAccepted_=false;transportConfirm_=false;
     screen_=Screen::Transporter;
     syncTransportCatalog();
@@ -905,7 +908,8 @@ void App::updateTransporter(const Input& in) {
     if(transportPhase_==TransportPhase::Review && transportReview_ && transportAccepted_ &&
        (in.pressed&kKeyStart)) {
         if(transportConfirm_) {
-            transportAnimating_=true;transportAnimationStart_=frame_;redraw_=true;
+            transportAnimating_=true;transportAnimationCommitDone_=false;
+            transportAnimationStart_=frame_;redraw_=true;
         }
         else {transportConfirm_=true;transportMessage_="START again to MOVE Pokemon";}
         return;
