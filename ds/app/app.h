@@ -137,7 +137,7 @@ private:
     enum class Dialog : uint8_t { None, Message, Legality, ConfirmWrite, ConfirmClose, ConfirmDiscard, ConfirmRestore, ConfirmRelease };
     enum class Pending : uint8_t { None, Scan, Write, Restore, Legalize, Create, GbaBackup
 #ifdef VPT_TRANSPORTER_PREVIEW
-        , TransferPreview, TransferCommit, TransferLoadSource, TransferLoadDestination
+        , TransferPreview, TransferLoadSource, TransferLoadDestination
 #endif
     };
     // Lists shown by the picker screen when adding a Pokémon to an empty slot.
