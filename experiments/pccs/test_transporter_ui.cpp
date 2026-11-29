@@ -624,6 +624,7 @@ int main() {
         press(app,ui::kKeyY);
         for(int i=0;i<4;++i) press(app,ui::kKeyA);
         press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+        const uint32_t animationStart=app.frameCount();
         REQUIRE(std::string(app.screenName())=="Transporter");
         REQUIRE(!io::fileExists(journal)&&same(source,sb)&&same(destination,db));
         std::array<uint16_t,256*192> top{},bottom{};
@@ -662,10 +663,23 @@ int main() {
         REQUIRE(countColor(bottom,dstColor)>=100);
         REQUIRE(countColor(top,srcColor)==0);
         REQUIRE(std::string(app.screenName())=="Transporter");
-        // Natural completion follows the full cinematic, no technical screen.
+        // The revealed converted sprite must retain its exact pixel size
+        // while travelling and when held inside the GBA (no visual jump).
+        for(int i=0;i<24;++i) app.update({});
+        app.draw(tc,bc);
+        const size_t travellingPixels=countColor(bottom,dstColor);
+        for(int i=0;i<52;++i) app.update({});
+        app.draw(tc,bc);
+        const size_t arrivalPixels=countColor(bottom,dstColor);
+        REQUIRE(travellingPixels>=100 && arrivalPixels==travellingPixels);
+        REQUIRE(std::string(app.screenName())=="Transporter");
+        // Natural completion follows arrival in ~12 frames, without any
+        // second "Almost there" or technical loading hold.
         for(int i=0;i<800&&std::string(app.screenName())=="Transporter";++i)
             app.update({});
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
+        REQUIRE(app.frameCount()-animationStart>=pktool::transport_visual::kArrivalAt);
+        REQUIRE(app.frameCount()-animationStart<=pktool::transport_visual::kArrivalAt+13);
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Completed);
         const auto& cues=captured.soundEvents;
         REQUIRE(cues.size()==5);
