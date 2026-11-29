@@ -194,7 +194,7 @@ private:
     std::string activeTransferPath() const;
     bool refreshTransferGate();
     void runTransferRecovery(pokemon::pccs_bridge::ProgressSink progress={});
-    void commitTransporter();
+    bool commitTransporter();
     void drawTransferCommitHold(gfx::Canvas& top,gfx::Canvas& bottom);
     void transferProgressFrame();
     bool transportConfirm_ = false;
