@@ -297,6 +297,10 @@ bool App::commitTransporter() {
     // decoded art, pack indices and all open NitroFS/FAT handles before
     // persisting large reviewed save images on the constrained ARM9 heap.
     // This never changes the already accepted review or staged save bytes.
+    // Capture an 800-byte pixel silhouette BEFORE releasing sprite assets.
+    // The closed Ball can display the real Pokemon without reading any files
+    // from inside the synchronous FAT progress callback.
+    prepareBallSilhouette();
     sprites_.clear();
     auto j=activeTransferPath();
     auto dir=j.substr(0,j.find_last_of('/'));
@@ -1093,6 +1097,42 @@ void App::drawTransportSprite(Canvas& c,const pokemon::Pokemon& mon,int x,int y,
         if(zoom==1) c.pixel(dx,dy,px);
         else c.fillRect(dx,dy,zoom,zoom,px);
     }
+}
+void App::prepareBallSilhouette() {
+    ballSilhouette_.fill(0);
+    ballSilhouetteReady_=false;
+    if(transportEntries_.empty()) return;
+    const auto& original=transportEntries_.front().mon;
+    const char* exact=visual::spriteKind(transportSourceVisual_,original.shiny);
+    const char* legacy=original.format==1?"transport-gb":
+        original.format==2?(original.shiny?"transport-gbc-shiny":"transport-gbc"):
+        (original.shiny?"transport-gba-shiny":"transport-gba");
+    auto art=sprites_.get(exact?exact:legacy,original.species);
+    if(!art.pixels&&exact) art=sprites_.get(legacy,original.species);
+    if(!art.pixels) art=sprites_.get(original.shiny?"front-shiny":"front",original.species);
+    if(!art.pixels||art.width<=0||art.height<=0) return;
+    for(int y=0;y<20;++y) for(int x=0;x<20;++x) {
+        const int sx=x*art.width/20,sy=y*art.height/20;
+        const uint16_t px=art.pixels[sy*art.width+sx];
+        if(!(px&0x8000)) continue;
+        const int brightness=((px&31)+((px>>5)&31)+((px>>10)&31))/3;
+        ballSilhouette_[y*20+x]=brightness<9?rgb(35,98,132):
+            brightness<21?rgb(107,207,218):rgb(209,249,240);
+    }
+    ballSilhouetteReady_=true;
+}
+void App::drawBallSilhouette(Canvas& c,int cx,int cy,int radius) const {
+    if(!ballSilhouetteReady_) return;
+    const Color glass=rgb(25,79,113),rim=rgb(91,237,231);
+    c.fillCircle(cx,cy,radius,glass);
+    const int inner=std::max(1,radius-2),side=inner*2+1;
+    for(int y=-inner;y<=inner;++y) for(int x=-inner;x<=inner;++x) {
+        if(x*x+y*y>inner*inner) continue;
+        const int sx=(x+inner)*20/side,sy=(y+inner)*20/side;
+        const uint16_t pixel=ballSilhouette_[sy*20+sx];
+        if(pixel) c.pixel(cx+x,cy+y,pixel);
+    }
+    c.circle(cx,cy,radius,rim);
 }
 void App::transferProgressFrame() {
     // Drive frames only between completed filesystem chunks. This must never
