@@ -162,12 +162,12 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
         for(int i=0;i<4;++i) top.pixel(121+i,46+i,kPanelDark);
         for(int i=0;i<8;++i) top.pixel(125+i,50-i,kPanelDark);
         top.text(kFontLarge,8,63,240,Align::Center,"Transfer Complete!",kGreen);
-        top.text(kFontSmall,8,83,240,Align::Center,"Both saves verified",kText);
+        top.text(kFontSmall,8,83,240,Align::Center,"Your Pokemon arrived safely!",kText);
         marqueeActive_ |= drawMarquee(top,8,99,240,Align::Left,"From: "+io::fileName(transferStartup_.source),kMuted,frame_-marqueeStart_);
         marqueeActive_ |= drawMarquee(top,8,113,240,Align::Left,"To: "+io::fileName(transferStartup_.destination),kMuted,frame_-marqueeStart_);
-        marqueeActive_ |= drawMarquee(top,8,139,240,Align::Center,transferStartup_.message,kText,frame_-marqueeStart_);
+        top.text(kFontSmall,8,139,240,Align::Center,"Ready for a new adventure!",kText);
         bottom.clear(rgb(49,104,85));
-        bottom.text(kFontSmall,0,2,256,Align::Center,transferStartup_.destination==bankPath()?"BANK - Transfer Complete":"GBA PC - Transfer Complete",kText);
+        bottom.text(kFontSmall,0,2,256,Align::Center,transferStartup_.destination==bankPath()?"Sent to Pokemon Bank":"Sent to GBA PC",kText);
         if(!transportResultMons_.empty()) {
             const size_t start=static_cast<size_t>(transportResultPage_)*10;
             for(size_t i=start;i<std::min(start+10,transportResultMons_.size());++i) {
@@ -176,15 +176,14 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
                 drawTransportSprite(bottom,transportResultMons_[i],x+2,y+1,42,27,3,false,transportDestVisual_);
                 bottom.text(kFontSmall,x,y+27,46,Align::Center,transportResultMons_[i].nickname,kText);
             }
-        } else bottom.text(kFontSmall,0,53,256,Align::Center,"Original backups retained.",kText);
+        } else bottom.text(kFontSmall,0,53,256,Align::Center,"Your transfer is complete.",kText);
 #ifdef VPT_TRANSPORTER_WRITE
         if(transportResultMons_.size()>10)
             bottom.text(kFontSmall,0,101,256,Align::Center,"L/R: "+std::to_string(transportResultPage_+1)+"/"+std::to_string((transportResultMons_.size()+9)/10),kText);
         bottom.roundRect(18,109,220,44,kCursor,kSelectedRow,2);
         bottom.text(kFontLarge,18,117,220,Align::Center,"Continue",kText);
-        bottom.text(kFontSmall,18,134,220,Align::Center,"Press A to continue",kMuted);
+        bottom.text(kFontSmall,18,134,220,Align::Center,"Press A to return",kMuted);
         zones_.push_back({18,109,220,44,kKeyA});
-        bottom.text(kFontSmall,0,162,256,Align::Center,"Archives transfer and returns to main menu.",kMuted);
 #else
         bottom.text(kFontSmall,0,112,256,Align::Center,"Write-enabled build needed to finish.",kYellow);
 #endif
@@ -262,7 +261,8 @@ void App::commitTransporter() {
         else transferStartup_.message=r.message;
         return;
     }
-    // Recovery screen remains modal until explicit archive. No second PCCS call.
+    // The transfer is persisted and verified here, with no technical UI frame.
+    // The completion screen stays visible until Continue (A) safely archives.
     runTransferRecovery();
 #endif
 }
