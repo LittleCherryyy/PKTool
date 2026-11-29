@@ -25,8 +25,15 @@ struct JournalResult {
     JournalStatus status;
     std::string message;
 };
+// Optional single-threaded visual heartbeat between completed SD I/O chunks.
+// Never runs concurrently with a write; it must not access any save files.
+struct ProgressSink {
+    void (*step)(void*) = nullptr;
+    void* context = nullptr;
+    void notify() const { if(step) step(context); }
+};
 // Explicit recovery only. Read paths from the validated fixed journal.
-JournalResult recoverActiveJournal(const std::string& journal);
+JournalResult recoverActiveJournal(const std::string& journal,ProgressSink progress={});
 // Archive exact journal before releasing original sidecars. Restartable.
 // stopAfterFirstSidecar is a host fault-injection hook.
 JournalResult archiveActiveJournal(const std::string& journal,bool stopAfterFirstSidecar=false);
@@ -47,7 +54,7 @@ public:
     const std::array<uint8_t,80>& converted() const { return staged_.converted; }
     const std::vector<std::array<uint8_t,80>>& convertedBatch() const { return staged_.convertedBatch; }
     bool originalsMatch() const;
-    JournalResult persist(const std::string& journal) const;
+    JournalResult persist(const std::string& journal,ProgressSink progress={}) const;
     ReviewedTransfer(const ReviewedTransfer&)=delete;
     ReviewedTransfer& operator=(const ReviewedTransfer&)=delete;
 private:
@@ -86,5 +93,5 @@ JournalResult prepareJournal(const std::string& journal, const std::string& sour
 // Resume exact recorded transaction; never recompute a Pokemon or overwrite
 // unrelated changes. The stop point simulates a process interruption in tests.
 JournalResult resumeJournal(const std::string& journal, const std::string& source,
-                            const std::string& destination, StopPoint stop = StopPoint::None);
+                            const std::string& destination, StopPoint stop = StopPoint::None,ProgressSink progress={});
 }
