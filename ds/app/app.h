@@ -76,6 +76,10 @@ struct Config {
     std::string version = "1.1.0";
 #ifdef VPT_TRANSPORTER_PREVIEW
     bool transporterPreview = false;
+    // Optional platform-only presenter. Called between verified SD I/O chunks,
+    // never from another thread. Must render the current App without SD reads.
+    void (*transferFrame)(void*) = nullptr;
+    void* transferFrameContext = nullptr;
 #endif
 };
 
@@ -191,6 +195,8 @@ private:
     bool refreshTransferGate();
     void runTransferRecovery();
     void commitTransporter();
+    void drawTransferCommitHold(gfx::Canvas& top,gfx::Canvas& bottom);
+    void transferProgressFrame();
     bool transportConfirm_ = false;
     void drawTransferRecovery(gfx::Canvas& top,gfx::Canvas& bottom);
     pokemon::pccs_bridge::StartupReview transferStartup_;
@@ -265,6 +271,8 @@ private:
     int transportReviewDetail_=0; // selected candidate's diagnostics page
     uint8_t transportLanguage_=2, transportGeneration_=2;
     bool transportAnimating_=false;
+    bool transportCommitting_=false;
+    uint32_t transportCommitPulse_=0;
     uint32_t transportAnimationStart_=0;
     static constexpr uint32_t kLinkFramesPerPokemon=240;
     static constexpr uint32_t kLinkFinalFrames=60;
