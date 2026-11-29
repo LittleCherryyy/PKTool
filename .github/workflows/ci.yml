@@ -34,9 +34,9 @@ jobs:
         if: github.ref_name == 'dev/vpt044-repair-ux-sound-arrival'
         run: |
           ${DEVKITARM}/bin/arm-none-eabi-g++ -march=armv5te -std=gnu++17 \
-            -O2 -DARM9 -DVPT_TRANSPORTER_PREVIEW \
-            -I. -I${DEVKITPRO}/libnds/include -I${DEVKITPRO}/portlibs/nds/include \
-            -fsyntax-only ds/main.cpp
+            -O2 -DARM9 -D__NDS__ -DVPT_TRANSPORTER_PREVIEW \
+            -I. -I${DEVKITPRO}/calico/include -I${DEVKITPRO}/libnds/include \
+            -I${DEVKITPRO}/portlibs/nds/include -fsyntax-only ds/main.cpp
       - name: Report sizes (ARM9 code + static data vs the 1.5 MiB budget)
         run: |
           SIZE=/opt/devkitpro/devkitARM/bin/arm-none-eabi-size
