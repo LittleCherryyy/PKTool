@@ -10,6 +10,7 @@
 #include <nds.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <new>
 #include <vector>
@@ -82,6 +83,43 @@ void presentTransferFrame(void* ctx) {
     c.app->draw(*c.top,*c.bottom);
     swiWaitForVBlank();
     present(c.topVram,c.bottomVram);
+}
+// Original, synthesized 8-bit one-shot sound effects. No Pokémon/Nintendo
+// samples, copyrighted music, external files, timers, or heap allocations.
+// Two permanent buffers allow adjacent cues to finish without overwriting
+// live DMA audio in the other buffer.
+constexpr int kSfxLength=2048;
+constexpr int kSfxHz=11025;
+alignas(32) int8_t gSfx[2][kSfxLength]{};
+int gSfxNext=0;
+void playTransferSound(void*,ui::TransferCue cue) {
+    int start=440,end=660;
+    switch(cue) {
+        case ui::TransferCue::Depart: start=420;end=670;break;
+        case ui::TransferCue::Capture: start=770;end=320;break;
+        case ui::TransferCue::Transform: start=440;end=900;break;
+        case ui::TransferCue::Reveal: start=520;end=880;break;
+        case ui::TransferCue::Arrive: start=720;end=970;break;
+        case ui::TransferCue::Complete: start=600;end=960;break;
+    }
+    auto& buffer=gSfx[gSfxNext];
+    gSfxNext^=1;
+    uint32_t phase=0;
+    for(int i=0;i<kSfxLength;++i) {
+        const int hz=start+(end-start)*i/kSfxLength;
+        phase=(phase+static_cast<uint32_t>(hz)*65536u/kSfxHz)&65535u;
+        // Gently filtered chiptune-like triangle; short envelope prevents
+        // clicks. The amplitude stays low so navigation sounds aren't harsh.
+        const int triangle=phase<32768u?
+            -128+static_cast<int>(phase)*256/32768:
+            128-static_cast<int>(phase-32768u)*256/32768;
+        const int fadeIn=std::min(128,i*128/80);
+        const int fadeOut=std::min(128,(kSfxLength-i)*128/380);
+        const int amplitude=44*std::min(fadeIn,fadeOut)/128;
+        buffer[i]=static_cast<int8_t>(triangle*amplitude/128);
+    }
+    DC_FlushRange(buffer,sizeof(buffer));
+    soundPlaySample(buffer,SoundFormat_8Bit,sizeof(buffer),kSfxHz,70,64,false,0);
 }
 #endif
 
@@ -172,6 +210,10 @@ int main() {
     TransferFrameContext transferFrame{nullptr,&top,&bottom,topVram,bottomVram};
     config.transferFrame=presentTransferFrame;
     config.transferFrameContext=&transferFrame;
+    if(config.transporterPreview) {
+        soundEnable();
+        config.transferCue=playTransferSound;
+    }
 #endif
     ui::App app(config);
 #ifdef VPT_TRANSPORTER_PREVIEW
