@@ -272,10 +272,13 @@ private:
     uint8_t transportLanguage_=2, transportGeneration_=2;
     bool transportAnimating_=false;
     bool transportCommitting_=false;
+    // The journal is committed once, while the FIRST captured Pokemon is
+    // inside the fully closed Ball. Only verified output may be revealed.
+    bool transportAnimationCommitDone_=false;
     uint32_t transportCommitPulse_=0;
     uint32_t transportAnimationStart_=0;
-    static constexpr uint32_t kLinkFramesPerPokemon=240;
-    static constexpr uint32_t kLinkFinalFrames=60;
+    static constexpr uint32_t kLinkFramesPerPokemon=transport_visual::kLinkFramesPerPokemon;
+    static constexpr uint32_t kLinkFinalFrames=90;
     uint32_t transportAnimationDuration() const {
         return kLinkFramesPerPokemon*static_cast<uint32_t>(transportResultMons_.size())+kLinkFinalFrames;
     }
