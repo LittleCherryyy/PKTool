@@ -100,28 +100,59 @@ inline const char* spriteKind(SpriteSet set,bool shiny=false) {
 inline const char* spriteKind(VisualEdition edition,bool shiny=false,bool destination=false) {
     return spriteKind(spriteSet(edition,destination),shiny);
 }
-// Frame-exact, 240-frame (per Pokemon) Link experience. The two halves of
-// the cable use different sprites; a brief centre flash changes their art.
-// These are visual frames only and never influence transaction timing.
+// VPT043: deliberate, readable 480-frame / 8-second Link sequence per Pokemon.
+// The ball is ALREADY OPEN before the old sprite starts travelling. It closes
+// around the original and remains fully closed through the private save commit.
+// The converted sprite is never revealed before the first transfer is verified.
+constexpr uint32_t kLinkFramesPerPokemon = 480;
+constexpr uint32_t kDepartureEnd = 95;
+constexpr uint32_t kCaptureStart = 210;
+constexpr uint32_t kBallClosedAt = 250;
+constexpr uint32_t kCommitFrame = 265;
+constexpr uint32_t kBallReopenAt = 300;
+constexpr uint32_t kRevealAt = 337;
+constexpr uint32_t kInboundAt = 360;
+constexpr uint32_t kArrivalAt = 430;
+constexpr int kBallMaxOpening = 25;
 enum class LinkStage : uint8_t { Departure, Outbound, Transform, Inbound, Arrival };
 constexpr LinkStage linkStage(uint32_t frame) {
-    return frame<48?LinkStage::Departure:
-           frame<120?LinkStage::Outbound:
-           frame<150?LinkStage::Transform:
-           frame<200?LinkStage::Inbound:LinkStage::Arrival;
+    return frame<kDepartureEnd?LinkStage::Departure:
+           frame<kCaptureStart?LinkStage::Outbound:
+           frame<kInboundAt?LinkStage::Transform:
+           frame<kArrivalAt?LinkStage::Inbound:LinkStage::Arrival;
 }
 constexpr bool destinationArt(uint32_t frame) {
-    return frame>=135;  // midpoint of the 30-frame transformer flash
+    return frame>=kRevealAt;
 }
-// Top-screen sprite centre while on the 72 px cable, never outside 92..164.
+// Distance of each open half from the centre; both caps are fully open while
+// the Pokemon approaches, fully shut at the save/verify checkpoint, then
+// reopen before destination artwork appears.
+constexpr int ballOpening(uint32_t frame) {
+    return frame<kCaptureStart?kBallMaxOpening:
+           frame<kBallClosedAt?static_cast<int>((kBallClosedAt-frame)*kBallMaxOpening/
+                                                (kBallClosedAt-kCaptureStart)):
+           frame<kBallReopenAt?0:
+           frame<kRevealAt?static_cast<int>((frame-kBallReopenAt)*kBallMaxOpening/
+                                            (kRevealAt-kBallReopenAt)):
+           kBallMaxOpening;
+}
+// Top screen cable sprite centres: 92 -> 128 -> 164.
 constexpr int cableX(uint32_t frame) {
-    return frame<48?92:frame<120?92+static_cast<int>((frame-48)*36/71):
-           frame<150?128:frame<200?128+static_cast<int>((frame-150)*36/49):164;
+    return frame<kDepartureEnd?92:
+           frame<kCaptureStart?92+static_cast<int>((frame-kDepartureEnd)*36/
+                                                     (kCaptureStart-kDepartureEnd-1)):
+           frame<kInboundAt?128:
+           frame<kArrivalAt?128+static_cast<int>((frame-kInboundAt)*36/
+                                                  (kArrivalAt-kInboundAt-1)):164;
 }
-// Bottom-screen preview traverses a wider representation of the same cable.
+// Bottom screen follows the same timeline at a more legible scale.
 constexpr int previewX(uint32_t frame) {
-    return frame<48?52:frame<120?52+static_cast<int>((frame-48)*76/71):
-           frame<150?128:frame<200?128+static_cast<int>((frame-150)*76/49):204;
+    return frame<kDepartureEnd?52:
+           frame<kCaptureStart?52+static_cast<int>((frame-kDepartureEnd)*76/
+                                                    (kCaptureStart-kDepartureEnd-1)):
+           frame<kInboundAt?128:
+           frame<kArrivalAt?128+static_cast<int>((frame-kInboundAt)*76/
+                                                 (kArrivalAt-kInboundAt-1)):204;
 }
 inline std::vector<Edition> options(saves::Game g,bool japanese) {
     using G=saves::Game;using E=Edition;
