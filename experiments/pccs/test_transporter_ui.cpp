@@ -597,8 +597,25 @@ int main() {
         REQUIRE(put(art+"/transport-rs.pak",syntheticArtPack(species,dstColor)));
         ui::Config vc=cfg;vc.scanRoot=visualRoot;vc.dataDir=visualRoot+"/PKTOOL";
         vc.spriteDirs={art};
+        struct CapturedSpriteProbe {
+            ui::App* app=nullptr;
+            bool sawOriginalInside=false;
+        } captured;
+        vc.transferFrame=[](void* context) {
+            auto& p=*static_cast<CapturedSpriteProbe*>(context);
+            if(!p.app) return;
+            std::array<uint16_t,256*192> top{},bottom{};
+            gfx::Canvas tc(top.data()),bc(bottom.data());
+            p.app->draw(tc,bc);
+            // Blue-tinted pixels match the ACTUAL captured source art.
+            // The rim establishes that they are inside the sealed Ball.
+            if(countColor(bottom,gfx::rgb(107,207,218))>40 &&
+               countColor(bottom,gfx::rgb(91,237,231))>20)
+                p.sawOriginalInside=true;
+        };
+        vc.transferFrameContext=&captured;
         const auto journal=vc.dataDir+"/transporter/active.vpt";
-        ui::App app(vc);
+        ui::App app(vc);captured.app=&app;
         press(app,ui::kKeyY);
         for(int i=0;i<4;++i) press(app,ui::kKeyA);
         press(app,ui::kKeyStart);press(app,ui::kKeyStart);
@@ -631,6 +648,7 @@ int main() {
         REQUIRE(std::string(app.screenName())=="Transporter");
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Completed);
         REQUIRE(!same(source,sb)&&!same(destination,db));
+        REQUIRE(captured.sawOriginalInside);
         app.draw(tc,bc);
         REQUIRE(countColor(top,dstColor)==0);
         // Only after the verified checkpoint may the new sprite appear.
