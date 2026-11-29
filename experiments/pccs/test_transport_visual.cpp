@@ -34,25 +34,38 @@ int main() {
     assert(v::spriteKind({E::Bank,false})==nullptr);
     assert(v::spriteKind({E::Bank,false},false,true)==nullptr);
 
-    // VPT032: precise transition boundaries, art swap and no cable overshoot.
+    // VPT043: 480 frames per Pokemon, including a slow, legible two-screen
+    // capture. The Ball is open from frame 0, closed when the first journal
+    // commit begins, and opened again before GBA art appears.
     using T=v::LinkStage;
-    assert(v::linkStage(0)==T::Departure&&v::linkStage(47)==T::Departure);
-    assert(v::linkStage(48)==T::Outbound&&v::linkStage(119)==T::Outbound);
-    assert(v::linkStage(120)==T::Transform&&v::linkStage(149)==T::Transform);
-    assert(v::linkStage(150)==T::Inbound&&v::linkStage(199)==T::Inbound);
-    assert(v::linkStage(200)==T::Arrival&&v::linkStage(239)==T::Arrival);
-    assert(!v::destinationArt(134)&&v::destinationArt(135));
-    assert(v::cableX(48)==92&&v::cableX(119)==128);
-    assert(v::cableX(150)==128&&v::cableX(199)==164);
-    assert(v::previewX(48)==52&&v::previewX(119)==128);
-    assert(v::previewX(150)==128&&v::previewX(199)==204);
-    for(uint32_t i=48;i<200;++i) {
+    static_assert(v::kLinkFramesPerPokemon==480);
+    assert(v::linkStage(0)==T::Departure&&v::linkStage(94)==T::Departure);
+    assert(v::linkStage(95)==T::Outbound&&v::linkStage(209)==T::Outbound);
+    assert(v::linkStage(210)==T::Transform&&v::linkStage(359)==T::Transform);
+    assert(v::linkStage(360)==T::Inbound&&v::linkStage(429)==T::Inbound);
+    assert(v::linkStage(430)==T::Arrival&&v::linkStage(479)==T::Arrival);
+    assert(v::ballOpening(0)==v::kBallMaxOpening);
+    assert(v::ballOpening(209)==v::kBallMaxOpening);
+    assert(v::ballOpening(249)>0&&v::ballOpening(250)==0);
+    assert(v::ballOpening(v::kCommitFrame)==0);
+    assert(v::ballOpening(299)==0&&v::ballOpening(320)>0);
+    assert(v::ballOpening(v::kRevealAt)==v::kBallMaxOpening);
+    assert(!v::destinationArt(v::kRevealAt-1)&&v::destinationArt(v::kRevealAt));
+    assert(v::kBallClosedAt<v::kCommitFrame&&v::kCommitFrame<v::kBallReopenAt);
+    assert(v::cableX(95)==92&&v::cableX(209)==128);
+    assert(v::cableX(360)==128&&v::cableX(429)==164);
+    assert(v::previewX(95)==52&&v::previewX(209)==128);
+    assert(v::previewX(360)==128&&v::previewX(429)==204);
+    for(uint32_t i=0;i<v::kLinkFramesPerPokemon;++i) {
         assert(v::cableX(i)>=92&&v::cableX(i)<=164);
         assert(v::previewX(i)>=52&&v::previewX(i)<=204);
+        assert(v::ballOpening(i)>=0&&v::ballOpening(i)<=v::kBallMaxOpening);
         if(v::linkStage(i)==T::Outbound) assert(!v::destinationArt(i));
         if(v::linkStage(i)==T::Inbound) assert(v::destinationArt(i));
-        if(i>48&&v::linkStage(i)==T::Outbound) assert(v::cableX(i)>=v::cableX(i-1));
-        if(i>150&&v::linkStage(i)==T::Inbound) assert(v::cableX(i)>=v::cableX(i-1));
+        if(i>v::kDepartureEnd&&v::linkStage(i)==T::Outbound)
+            assert(v::cableX(i)>=v::cableX(i-1));
+        if(i>v::kInboundAt&&v::linkStage(i)==T::Inbound)
+            assert(v::cableX(i)>=v::cableX(i-1));
     }
     assert(std::string(v::spriteKind({E::Blue,false}))==std::string(v::spriteKind({E::Red,false})));
     assert(std::string(v::spriteKind({E::Ruby,false}))!=std::string(v::spriteKind({E::Emerald,false})));
