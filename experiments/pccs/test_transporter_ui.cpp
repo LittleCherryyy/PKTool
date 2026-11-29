@@ -116,7 +116,25 @@ int main() {
         std::puts("PASS: startup preload on Home, <=384 KiB cache, no old interface on first source open");
     }
     {
-        ui::App app(cfg);
+        struct TransferProgressProbe {
+            ui::App* app=nullptr;
+            size_t frames=0;
+            bool sawBall=false;
+        } probe;
+        ui::Config animated=cfg;
+        animated.transferFrame=[](void* context) {
+            auto& p=*static_cast<TransferProgressProbe*>(context);
+            ++p.frames;
+            if(!p.app) return;
+            std::array<uint16_t,256*192> top{},bottom{};
+            gfx::Canvas tc(top.data()),bc(bottom.data());
+            p.app->draw(tc,bc);
+            if(countColor(bottom,gfx::rgb(226,65,81))>40)
+                p.sawBall=true;
+        };
+        animated.transferFrameContext=&probe;
+        ui::App app(animated);
+        probe.app=&app;
         REQUIRE(std::string(app.screenName())=="Home");
         press(app,ui::kKeyY);REQUIRE(std::string(app.screenName())=="Transporter");
         press(app,ui::kKeyA); // Crystal source -> Pokémon picklist
@@ -157,6 +175,7 @@ int main() {
         REQUIRE(app.update({ui::kKeyA,ui::kKeyA})); // skip link animation
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
         REQUIRE(br::inspectActiveJournal(j).state==br::StartupState::Completed);
+        REQUIRE(probe.frames>2 && probe.sawBall);
         REQUIRE(!app.openSave(a));
         REQUIRE(!same(a,sb)&&!same(b,db));
     }
