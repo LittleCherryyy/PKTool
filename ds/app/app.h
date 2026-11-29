@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -196,6 +197,8 @@ private:
     void runTransferRecovery(pokemon::pccs_bridge::ProgressSink progress={});
     bool commitTransporter();
     void drawTransferCommitHold(gfx::Canvas& top,gfx::Canvas& bottom);
+    void prepareBallSilhouette();
+    void drawBallSilhouette(gfx::Canvas& canvas,int cx,int cy,int radius) const;
     void transferProgressFrame();
     bool transportConfirm_ = false;
     void drawTransferRecovery(gfx::Canvas& top,gfx::Canvas& bottom);
@@ -276,6 +279,10 @@ private:
     // inside the fully closed Ball. Only verified output may be revealed.
     bool transportAnimationCommitDone_=false;
     uint32_t transportCommitPulse_=0;
+    // Tiny read-only silhouette prepared before sprites_.clear() and before
+    // the first journal write. The progress callback never touches NitroFS.
+    std::array<uint16_t,400> ballSilhouette_{};
+    bool ballSilhouetteReady_=false;
     uint32_t transportAnimationStart_=0;
     static constexpr uint32_t kLinkFramesPerPokemon=transport_visual::kLinkFramesPerPokemon;
     static constexpr uint32_t kLinkFinalFrames=90;
