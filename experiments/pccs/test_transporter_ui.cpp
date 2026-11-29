@@ -588,10 +588,12 @@ int main() {
         auto em=sv::loadSaveFile(fake::blankGen3(sv::Game::Emerald));
         REQUIRE(gs&&em);
         uint16_t mailId=0;
-        for(uint16_t id=1;id<256;++id)
-            if(gs->itemName(id).find("Mail")!=std::string::npos) {
+        for(uint16_t id=1;id<256;++id) {
+            const char* name=gs->itemName(id);
+            if(name&&std::string(name).find("Mail")!=std::string::npos) {
                 mailId=id;break;
             }
+        }
         REQUIRE(mailId>0);
         tr.version=39;
         pk::create4::encode(pk::create4::newPokemon(tr,21,5,255),raw.data());
