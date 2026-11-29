@@ -28,7 +28,8 @@ if [ "$branch" != "dev/vpt035-private-test-build" ] && [ "$branch" != "dev/vpt03
    [ "$branch" != "dev/vpt038-repair-for-transfer" ] &&
    [ "$branch" != "dev/vpt038-destination-repair" ] &&
    [ "$branch" != "dev/vpt040-startup-cache-and-ui" ] &&
-   [ "$branch" != "dev/vpt041-seamless-completion" ]; then
+   [ "$branch" != "dev/vpt041-seamless-completion" ] &&
+   [ "$branch" != "dev/vpt042-dynamic-transfer" ]; then
     echo "Checkout a private VPT035/VPT036/VPT037 test branch first (current: $branch)." >&2
     exit 2
 fi
@@ -44,6 +45,12 @@ PY
 # Keep filename and checked-out source branch consistent. A filename is
 # not a version selector: the private build always archives the CURRENT HEAD.
 case "$(basename "$output" | tr '[:upper:]' '[:lower:]')" in
+  *vpt042*|*v042*|*dynamic*)
+    if [ "$branch" != "dev/vpt042-dynamic-transfer" ]; then
+        echo "ERROR: VPT042 filename requires dev/vpt042-dynamic-transfer." >&2
+        exit 2
+    fi
+    ;;
   *vpt041*|*v041*|*seamless*)
     if [ "$branch" != "dev/vpt041-seamless-completion" ]; then
         echo "ERROR: VPT041 filename requires dev/vpt041-seamless-completion." >&2
@@ -94,6 +101,7 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     cd "$work"
     build_id="VPT040-Preload"
     if [ "$branch" = "dev/vpt041-seamless-completion" ]; then build_id="VPT041-Finish"; fi
+    if [ "$branch" = "dev/vpt042-dynamic-transfer" ]; then build_id="VPT042-Dynamic"; fi
     CI= VPT_KEEP_LOCAL=1 VPT_PRIVATE_BUILD_ID="$build_id" bash experiments/pccs/build_arm9_probe.sh
     test -s PKTool.nds
     # A working ARM9 probe is required, not a base PKTool-only build.
@@ -102,6 +110,20 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     # A different filename alone does not establish the themed build.
     # Refuse to produce a misleading VPT036 binary if this compiled ELF
     # does not contain the new UI and its explicit on-screen version ID.
+    if [ "$branch" = "dev/vpt042-dynamic-transfer" ]; then
+        for required in 'VPT042-Dynamic' 'Almost there!' 'Your Pokemon arrived safely!' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
+            if ! grep -aFq "$required" "$work/PKTool.elf"; then
+                echo "ERROR: VPT042 ARM9 marker missing: $required" >&2
+                exit 1
+            fi
+        done
+        if grep -aFq 'Writing journal...' "$work/PKTool.elf" ||
+           grep -aFq 'Ready to write both saves' "$work/PKTool.elf"; then
+            echo "ERROR: VPT042 leaked an internal write screen" >&2
+            exit 1
+        fi
+        echo "PASS: VPT042 Dynamic Transfer Ball, progress heartbeat and silent save flow"
+    fi
     if [ "$branch" = "dev/vpt041-seamless-completion" ]; then
         for required in 'VPT041-Finish' 'Your Pokemon arrived safely!' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
             if ! grep -aFq "$required" "$work/PKTool.elf"; then
