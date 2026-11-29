@@ -296,16 +296,21 @@ int main() {
             REQUIRE(same(ga,bs)&&same(eb,bd)&&!io::fileExists(bj));
             press(app,ui::kKeyStart);
             REQUIRE(!io::fileExists(bj)&&same(ga,bs)&&same(eb,bd));
-            // Two Pokemon now have 480 frames of animation plus 60 final
-            // frames. Verify the sequence stays read-only well beyond the old
-            // 90-frame timeout, then naturally commits without a skip.
-            for(int f=0;f<300;++f) app.update({});
+            // Two Pokemon take 480 frames each plus the final hold.
+            // The whole reviewed batch must commit at the FIRST closed-Ball
+            // checkpoint, while the remaining cinematic stays on screen.
+            for(int f=0;f<220;++f) app.update({});
             REQUIRE(std::string(app.screenName())=="Transporter");
             REQUIRE(!io::fileExists(bj)&&same(ga,bs)&&same(eb,bd));
-            for(int f=0;f<260;++f) app.update({});
-            REQUIRE(std::string(app.screenName())=="TransferRecovery");
+            for(int f=0;f<70;++f) app.update({});
+            REQUIRE(std::string(app.screenName())=="Transporter");
             REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Completed);
             REQUIRE(!same(ga,bs)&&!same(eb,bd));
+            // The second Pokemon now gets its full visual transformation.
+            for(int f=0;f<1200&&std::string(app.screenName())=="Transporter";++f)
+                app.update({});
+            REQUIRE(std::string(app.screenName())=="TransferRecovery");
+            REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Completed);
         }
         {
             ui::App app(bc);
