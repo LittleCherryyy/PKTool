@@ -1154,6 +1154,7 @@ void App::drawTransferCommitHold(Canvas& top,Canvas& bottom) {
     top.fillRect(91,82,74,7,kPanelDark);
     top.hline(91,85,74,kAccent);
     drawSpecialTransferBall(top,128,85,17,0,pulse);
+    drawBallSilhouette(top,128,85,8);
     drawTransferEnergy(top,128,85,20,pulse);
     top.text(kFontSmall,0,155,102,Align::Center,visual::consoleName(srcModel),kMuted);
     top.text(kFontSmall,154,155,102,Align::Center,visual::consoleName(dstModel),kMuted);
@@ -1161,6 +1162,7 @@ void App::drawTransferCommitHold(Canvas& top,Canvas& bottom) {
 
     bottom.roundRect(8,6,240,126,kBorder,kPanel,2);
     drawSpecialTransferBall(bottom,128,66,35,0,pulse);
+    drawBallSilhouette(bottom,128,66,18);
     drawTransferEnergy(bottom,128,66,38,pulse);
     bottom.text(kFontSmall,8,113,240,Align::Center,"The special Ball is glowing!",kText);
     bottom.text(kFontLarge,8,136,240,Align::Center,"A NEW GENERATION",kText);
@@ -1210,7 +1212,10 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     top.fillRect(162,80,4,10,kMuted);
     // The caps are already OPEN while the player watches the source sprite.
     drawSpecialTransferBall(top,128,85,17,topOpening,elapsed);
-    if(sealed) drawTransferEnergy(top,128,85,20,elapsed);
+    if(sealed) {
+        if(idx==0&&transportAnimationCommitDone_) drawBallSilhouette(top,128,85,8);
+        drawTransferEnergy(top,128,85,20,elapsed);
+    }
 
     if(count) {
         const auto& mon=transportResultMons_[idx];
@@ -1247,7 +1252,10 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
             // The bottom screen presents the full capture/transform/reveal
             // slowly, rather than replacing a large old sprite in 0.5 seconds.
             drawSpecialTransferBall(bottom,128,66,35,bottomOpening,elapsed);
-            if(sealed) drawTransferEnergy(bottom,128,66,38,elapsed);
+            if(sealed) {
+                if(idx==0&&transportAnimationCommitDone_) drawBallSilhouette(bottom,128,66,18);
+                drawTransferEnergy(bottom,128,66,38,elapsed);
+            }
             if(opening>6&&(phase<visual::kBallClosedAt||after)) {
                 const bool sourceSprite=phase<visual::kBallClosedAt;
                 const uint32_t into=sourceSprite?phase-visual::kCaptureStart:0;
