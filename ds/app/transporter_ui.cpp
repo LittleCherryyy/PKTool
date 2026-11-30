@@ -1182,7 +1182,8 @@ void App::drawTransferCommitHold(Canvas& top,Canvas& bottom) {
 void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     const size_t count=transportResultMons_.size();
     const uint32_t duration=transportAnimationDuration();
-    const uint32_t elapsed=std::min(std::max(1u,duration)-1,frame_-transportAnimationStart_);
+    const uint32_t elapsed=std::min<uint32_t>(duration ? duration-1 : 0,
+                                              frame_-transportAnimationStart_);
     // The first Pokemon retains its full 7.4 s cinematic, the others use
     // compact but keyframe-accurate journeys; the last gets a longer reveal.
     const auto playback=visual::adaptiveFrame(static_cast<uint32_t>(count),elapsed);
