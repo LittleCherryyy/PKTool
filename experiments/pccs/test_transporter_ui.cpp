@@ -369,6 +369,17 @@ int main() {
             REQUIRE(press(app,ui::kKeyA)); // finish & return
             REQUIRE(std::string(app.screenName())=="Home");
             REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Clear);
+            // VPT048: the archived batch is immediately inspectable,
+            // navigable per Pokemon and never reopens the original saves.
+            press(app,ui::kKeyY); // Home -> Transporter
+            press(app,ui::kKeyY); // Source -> archived history
+            REQUIRE(app.transporterHistoryCount()==2);
+            REQUIRE(app.transporterHistorySelection()==0);
+            press(app,ui::kKeyDown);
+            REQUIRE(app.transporterHistorySelection()==1);
+            press(app,ui::kKeyUp);
+            REQUIRE(app.transporterHistorySelection()==0);
+            REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Clear);
         }
         std::vector<uint8_t> ss,dd;
         REQUIRE(io::readFile(ga,ss)&&io::readFile(eb,dd));
