@@ -39,7 +39,7 @@ python3 - "$work/arm9" <<'PY'
 import pathlib, sys, os
 root = pathlib.Path(sys.argv[1])
 build_id = os.environ.get("VPT_PRIVATE_BUILD_ID", "VPT040-Preload")
-assert build_id in ("VPT040-Preload", "VPT041-Finish", "VPT042-Dynamic", "VPT043-BallTiming", "VPT044-Polish", "VPT045-Adaptive", "VPT046-Balanced", "VPT047-OneTap")
+assert build_id in ("VPT040-Preload", "VPT041-Finish", "VPT042-Dynamic", "VPT043-BallTiming", "VPT044-Polish", "VPT045-Adaptive", "VPT046-Balanced", "VPT047-OneTap", "VPT048-Stable")
 is_v041 = build_id == "VPT041-Finish"
 is_v042 = build_id == "VPT042-Dynamic"
 is_v043 = build_id == "VPT043-BallTiming"
@@ -47,16 +47,17 @@ is_v044 = build_id == "VPT044-Polish"
 is_v045 = build_id == "VPT045-Adaptive"
 is_v046 = build_id == "VPT046-Balanced"
 is_v047 = build_id == "VPT047-OneTap"
+is_v048 = build_id == "VPT048-Stable"
 p = pathlib.Path("Makefile")
 s = p.read_text()
 # Distinct icon/banner title in TWiLight Menu++ to prevent mistaken launch
 # of an older VPT036 ROM with the same generic "PKTool" display name.
 banner = "GAME_TITLE     := PKTool"
 assert s.count(banner) == 1
-s = s.replace(banner, "GAME_TITLE     := PKTool V047" if is_v047 else "GAME_TITLE     := PKTool V046" if is_v046 else "GAME_TITLE     := PKTool V045" if is_v045 else "GAME_TITLE     := PKTool V044" if is_v044 else "GAME_TITLE     := PKTool V043" if is_v043 else "GAME_TITLE     := PKTool V042" if is_v042 else "GAME_TITLE     := PKTool V041" if is_v041 else "GAME_TITLE     := PKTool V040")
+s = s.replace(banner, "GAME_TITLE     := PKTool V048" if is_v048 else "GAME_TITLE     := PKTool V047" if is_v047 else "GAME_TITLE     := PKTool V046" if is_v046 else "GAME_TITLE     := PKTool V045" if is_v045 else "GAME_TITLE     := PKTool V044" if is_v044 else "GAME_TITLE     := PKTool V043" if is_v043 else "GAME_TITLE     := PKTool V042" if is_v042 else "GAME_TITLE     := PKTool V041" if is_v041 else "GAME_TITLE     := PKTool V040")
 subtitle = "GAME_SUBTITLE1 := Pokemon save editor"
 assert s.count(subtitle) == 1
-s = s.replace(subtitle, "GAME_SUBTITLE1 := Fast One-Tap Transporter" if is_v047 else "GAME_SUBTITLE1 := Balanced Transfers" if is_v046 else "GAME_SUBTITLE1 := Adaptive Box Transfer" if is_v045 else "GAME_SUBTITLE1 := Transfer Sound & Polish" if is_v044 else "GAME_SUBTITLE1 := Ball Transformation" if is_v043 else "GAME_SUBTITLE1 := Dynamic Transfer Ball" if is_v042 else "GAME_SUBTITLE1 := Seamless Transporter" if is_v041 else "GAME_SUBTITLE1 := Fast startup and Unova")
+s = s.replace(subtitle, "GAME_SUBTITLE1 := Stability & Performance" if is_v048 else "GAME_SUBTITLE1 := Fast One-Tap Transporter" if is_v047 else "GAME_SUBTITLE1 := Balanced Transfers" if is_v046 else "GAME_SUBTITLE1 := Adaptive Box Transfer" if is_v045 else "GAME_SUBTITLE1 := Transfer Sound & Polish" if is_v044 else "GAME_SUBTITLE1 := Ball Transformation" if is_v043 else "GAME_SUBTITLE1 := Dynamic Transfer Ball" if is_v042 else "GAME_SUBTITLE1 := Seamless Transporter" if is_v041 else "GAME_SUBTITLE1 := Fast startup and Unova")
 a = "LIBDIRS := $(LIBNDS) $(PORTLIBS)"
 b = "LIBS := -lfilesystem -lfat -lnds9"
 assert s.count(a) == s.count(b) == 1
