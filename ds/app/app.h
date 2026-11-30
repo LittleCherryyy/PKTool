@@ -291,8 +291,8 @@ private:
     bool ballSilhouetteReady_=false;
     uint32_t transportAnimationStart_=0;
     static constexpr uint32_t kLinkFramesPerPokemon=transport_visual::kLinkFramesPerPokemon;
-    // Keep one original cinematic intro; automatically shorten only the
-    // additional Pokemon, with a 1.4–2 s spotlight on the final arrival.
+    // A SOLO Pokemon retains its full cinematic. In batches the opener is
+    // shorter; following Pokemon stay visible ~1.3–1.5s and the last ~2s.
     uint32_t transportAnimationDuration() const {
         return transport_visual::animationFrames(
             static_cast<uint32_t>(transportResultMons_.size()));
