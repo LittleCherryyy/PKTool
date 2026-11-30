@@ -67,22 +67,28 @@ int main() {
         if(i>v::kInboundAt&&v::linkStage(i)==T::Inbound)
             assert(v::cableX(i)>=v::cableX(i-1));
     }
-    // VPT045: automatic short-box/large-box pacing; the original cinematic
-    // keyframes remain untouched for the first Pokemon, and each additional
-    // Pokemon gets every visual stage before the next arrival.
+    // VPT046: do not accelerate SOLO transfers; the FIRST batch Pokemon
+    // shortens to ~4.33 s, the next ones get readable 1.3–1.5 s journeys.
+    // A 12–18 frame visible arrival hold makes the counter legible.
     static_assert(v::kFirstCinematicFrames==442);
+    static_assert(v::kBatchFirstFrames==260);
     static_assert(v::animationFrames(0)==0);
     static_assert(v::animationFrames(1)==442);
-    static_assert(v::animationFrames(2)==527);
+    static_assert(v::animationFrames(2)==365);
     static_assert(v::animationFrames(5)==599);
-    static_assert(v::animationFrames(6)==762);
-    static_assert(v::animationFrames(19)==1412);
-    static_assert(v::animationFrames(20)==1552);
-    static_assert(v::animationFrames(30)==2102);
+    static_assert(v::animationFrames(6)==716);
+    static_assert(v::animationFrames(19)==1808);
+    static_assert(v::animationFrames(20)==2000);
+    static_assert(v::animationFrames(30)==2900);
+    assert(v::firstTransferFrames(1)==442);
+    assert(v::firstTransferFrames(2)==260);
     for(uint32_t count=1;count<=30;++count) {
         const uint32_t duration=v::animationFrames(count);
         uint32_t previousIndex=0,previousArrived=0;
-        std::vector<bool> sawArrival(count,false);
+        uint32_t lastFirstPhase=0;
+        std::vector<uint32_t> arrivalHolds(count,0);
+        std::vector<uint8_t> stages(count,0);
+        bool verifiedCheckpointCrossing=false;
         for(uint32_t frame=0;frame<duration;++frame) {
             const auto current=v::adaptiveFrame(count,frame);
             assert(current.pokemonIndex<count&&current.phase<=441);
@@ -92,16 +98,39 @@ int main() {
             assert(current.accelerated==(current.pokemonIndex>0));
             assert(current.arrived==current.pokemonIndex+
                    (current.phase>=v::kArrivalAt?1u:0u));
-            if(current.phase>=v::kArrivalAt) sawArrival[current.pokemonIndex]=true;
-            if(frame<v::kFirstCinematicFrames) {
+            const auto stage=v::linkStage(current.phase);
+            const uint8_t mask=stage==v::LinkStage::Departure?1u:
+                stage==v::LinkStage::Outbound?2u:
+                stage==v::LinkStage::Transform?4u:
+                stage==v::LinkStage::Inbound?8u:16u;
+            stages[current.pokemonIndex]|=mask;
+            if(current.phase>=v::kArrivalAt)
+                ++arrivalHolds[current.pokemonIndex];
+            const uint32_t first=v::firstTransferFrames(count);
+            if(frame<first) {
                 assert(current.pokemonIndex==0);
-                assert(current.phase==frame);
+                const uint32_t expected=count==1?frame:
+                    static_cast<uint32_t>(
+                        static_cast<uint64_t>(frame)*441/(first-1));
+                assert(current.phase==expected);
+                assert(current.phase>=lastFirstPhase);
+                if(lastFirstPhase<v::kCommitFrame &&
+                   current.phase>=v::kCommitFrame) {
+                    assert(v::ballOpening(current.phase)==0);
+                    assert(frame<first);
+                    verifiedCheckpointCrossing=true;
+                }
+                lastFirstPhase=current.phase;
             }
             previousIndex=current.pokemonIndex;
             previousArrived=current.arrived;
         }
+        assert(verifiedCheckpointCrossing);
         assert(previousArrived==count);
-        for(const bool arrived:sawArrival) assert(arrived);
+        for(uint32_t idx=0;idx<count;++idx) {
+            assert(stages[idx]==31u); // all five stages remain visible
+            if(idx>0) assert(arrivalHolds[idx]>=12);
+        }
         assert(v::adaptiveFrame(count,duration).arrived==count);
     }
     assert(std::string(v::spriteKind({E::Blue,false}))==std::string(v::spriteKind({E::Red,false})));
