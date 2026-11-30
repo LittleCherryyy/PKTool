@@ -64,13 +64,16 @@ int main() {
             }};
         // Exercise the same pre-reviewed transaction used by the DS UI.
         std::string error;std::vector<std::string> notes;
+        std::fprintf(stderr,"TRACE vpt048 journal n=%d create\n",n);
         auto reviewed=br::ReviewedTransfer::create(a,b,sb,db,{0,0},{0,0},error,notes);
         REQUIRE(reviewed && error.empty());
+        std::fprintf(stderr,"TRACE vpt048 journal n=%d persist\n",n);
         auto prep=reviewed->persist(j,profile);
         if(prep.status!=br::JournalStatus::Complete) std::fprintf(stderr,"%s\n",prep.message.c_str());
         REQUIRE(prep.status==br::JournalStatus::Complete);
         REQUIRE(exact(a,sb)&&exact(b,db));
         REQUIRE(br::prepareJournal(j,a,b,{0,0},{0,0}).status==br::JournalStatus::Conflict);
+        std::fprintf(stderr,"TRACE vpt048 journal n=%d resume\n",n);
         auto first=br::resumeJournal(j,a,b,stop,profile);
         if(stop==br::StopPoint::None) REQUIRE(first.status==br::JournalStatus::Complete);
         else {
@@ -102,6 +105,7 @@ int main() {
                 br::TransferPhase::SourceVerify)!=milestones.end());
         // Archive format is unchanged: detailed history is RECONSTRUCTED from
         // the exact before/after images, not from a new or unsafe metadata file.
+        std::fprintf(stderr,"TRACE vpt048 journal n=%d archive\n",n);
         REQUIRE(br::archiveActiveJournal(j).status==br::JournalStatus::Complete);
         std::string archive;
         for(const auto& e:fs::directory_iterator(folder)) {
@@ -110,6 +114,7 @@ int main() {
         }
         REQUIRE(!archive.empty());
         br::TransferHistory history;
+        std::fprintf(stderr,"TRACE vpt048 journal n=%d history\n",n);
         REQUIRE(br::readTransferHistory(archive,history));
         REQUIRE(history.pokemon.size()==1 && history.destinationSlots.size()==1);
         REQUIRE(history.pokemon[0].species==155);
