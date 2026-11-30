@@ -155,6 +155,57 @@ constexpr int previewX(uint32_t frame) {
            frame<kArrivalAt?128+static_cast<int>((frame-kInboundAt)*76/
                                                  (kArrivalAt-kInboundAt-1)):204;
 }
+// VPT045: adaptive animation pacing. All timing is purely visual; the whole
+// accepted batch is journaled, written and verified ONCE while the first Ball
+// is sealed. These helpers never touch the save or legality pipeline.
+constexpr uint32_t kFirstCinematicFrames=kArrivalAt+12; // VPT044 single transfer
+constexpr uint32_t quickMiddleFrames(uint32_t count) {
+    return count<6?24u:count<20?50u:55u;
+}
+constexpr uint32_t lastSpotlightFrames(uint32_t count) {
+    return count<6?85u:120u;
+}
+constexpr uint32_t animationFrames(uint32_t count) {
+    if(!count) return 0;
+    if(count==1) return kFirstCinematicFrames;
+    return kFirstCinematicFrames + (count-2)*quickMiddleFrames(count) +
+           lastSpotlightFrames(count);
+}
+struct AdaptiveFrame {
+    uint32_t pokemonIndex=0;
+    uint32_t phase=0;
+    bool accelerated=false;
+    bool finalPokemon=false;
+    uint32_t arrived=0;
+};
+// Original sprite scale, Ball capture, sealed transformation and GBA arrival
+// retain all existing visual keyframes, even in the shortened timeline. The
+// first Pokemon remains entirely cinematic, and the last has a longer arrival.
+constexpr AdaptiveFrame adaptiveFrame(uint32_t count,uint32_t elapsed) {
+    if(!count) return {};
+    const uint32_t duration=animationFrames(count);
+    if(elapsed>=duration) elapsed=duration-1;
+    uint32_t index=0,phase=elapsed;
+    if(count>1&&elapsed>=kFirstCinematicFrames) {
+        const uint32_t middle=quickMiddleFrames(count);
+        const uint32_t middleTotal=(count-2)*middle;
+        const uint32_t offset=elapsed-kFirstCinematicFrames;
+        uint32_t local=0,frames=1;
+        if(offset<middleTotal) {
+            index=1+offset/middle;
+            local=offset%middle;
+            frames=middle;
+        } else {
+            index=count-1;
+            local=offset-middleTotal;
+            frames=lastSpotlightFrames(count);
+        }
+        phase=static_cast<uint32_t>(
+            static_cast<uint64_t>(local)*(kFirstCinematicFrames-1)/(frames-1));
+    }
+    const uint32_t arrived=index+(phase>=kArrivalAt?1u:0u);
+    return {index,phase,index>0,index==count-1,arrived};
+}
 inline std::vector<Edition> options(saves::Game g,bool japanese) {
     using G=saves::Game;using E=Edition;
     switch(g) {
