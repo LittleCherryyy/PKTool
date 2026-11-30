@@ -769,20 +769,29 @@ bool App::updateFrame(const Input& rawInput) {
                 config_.transferCue(config_.transferCueContext,event);
             };
             if(now.pokemonIndex==0) {
-                const auto phase=now.phase;
-                if(phase==transport_visual::kDepartureEnd) cue(TransferCue::Depart);
-                else if(phase==transport_visual::kBallClosedAt) cue(TransferCue::Capture);
-                else if(phase==transport_visual::kCommitFrame) cue(TransferCue::Transform);
-                else if(phase==transport_visual::kRevealAt) cue(TransferCue::Reveal);
-                else if(phase==transport_visual::kArrivalAt) cue(TransferCue::Arrive);
+                // A balanced first-BATCH animation advances over multiple
+                // keyframes per tick. Detect threshold CROSSINGS, not strict
+                // equality, or several of the original chimes disappear.
+                const auto crossed=[&](uint32_t boundary) {
+                    return previous.phase<boundary && now.phase>=boundary;
+                };
+                if(crossed(transport_visual::kDepartureEnd)) cue(TransferCue::Depart);
+                else if(crossed(transport_visual::kBallClosedAt)) cue(TransferCue::Capture);
+                else if(crossed(transport_visual::kCommitFrame)) cue(TransferCue::Transform);
+                else if(crossed(transport_visual::kRevealAt)) cue(TransferCue::Reveal);
+                else if(crossed(transport_visual::kArrivalAt)) cue(TransferCue::Arrive);
             } else if(now.phase>=transport_visual::kArrivalAt &&
                        (previous.pokemonIndex!=now.pokemonIndex ||
                         previous.phase<transport_visual::kArrivalAt)) {
                 cue(now.finalPokemon?TransferCue::Complete:TransferCue::QuickArrive);
             }
         }
+        // Trigger the one and only batch save while the Ball is SEALED.
+        // In VPT046 elapsed != visual phase for multi-Pokemon transfers.
         if(!transportAnimationCommitDone_ &&
-           (elapsed>=transport_visual::kCommitFrame || skip)) {
+           (transport_visual::adaptiveFrame(
+                static_cast<uint32_t>(transportResultMons_.size()),elapsed).phase
+                 >=transport_visual::kCommitFrame || skip)) {
             transportCommitting_=true;
             transportCommitPulse_=0;
             const bool verified=commitTransporter();
