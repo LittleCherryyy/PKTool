@@ -8,6 +8,7 @@
 #include "tests/fake_gb_saves.h"
 #include "tests/fake_saves.h"
 #include <filesystem>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
