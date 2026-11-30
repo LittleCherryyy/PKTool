@@ -1346,7 +1346,7 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     const int progress=static_cast<int>(226u*fraction/
                             (static_cast<uint64_t>(visualTotal)*visual::kFirstCinematicFrames));
     bottom.fillRect(15,166,progress,4,kAccent);
-    bottom.text(kFontSmall,0,179,256,Align::Center,"A / START: Skip",kMuted);
+    bottom.text(kFontSmall,0,179,256,Align::Center,"A: Skip animation",kMuted);
 }
 void App::drawTransporter(Canvas& top,Canvas& bottom) {
     if(transportAnimating_) {drawTransportAnimation(top,bottom);return;}
