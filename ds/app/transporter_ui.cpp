@@ -667,6 +667,16 @@ void App::openTransferHistory() {
     transportHistoryPaths_.clear();
     for(const auto& p:io::listFiles(j.substr(0,j.find_last_of('/')),""))
         if(io::fileName(p).rfind("active.vpt.archive-",0)==0) transportHistoryPaths_.push_back(p);
+    // Newest verified archives first. A deterministic filename fallback
+    // handles FAT filesystems with equal/unsupported modification timestamps.
+    std::sort(transportHistoryPaths_.begin(),transportHistoryPaths_.end(),
+        [](const std::string& a,const std::string& b) {
+            long sa=0,sb=0,ta=0,tb=0;
+            const bool va=io::fileStamp(a,sa,ta),vb=io::fileStamp(b,sb,tb);
+            if(va&&vb&&ta!=tb) return ta>tb;
+            if(va!=vb) return va;
+            return a>b;
+        });
     transportHistoryIndex_=0;transportResultPage_=0;
     transportHistorySelection_=0;transportPhase_=TransportPhase::History;
     loadTransferHistory();
