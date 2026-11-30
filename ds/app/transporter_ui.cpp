@@ -334,9 +334,10 @@ bool App::commitTransporter() {
     if(!transportReview_||!transportAccepted_||!transportConfirm_) return false;
     transportConfirm_=false;
     if(!refreshTransferGate()) {transportReview_.reset();return false;}
-    if(!transportReview_->originalsMatch()) {
-        transportMessage_="Save changed. Choose the saves again.";transportReview_.reset();transportAccepted_=false;return false;
-    }
+    // The ONE mandatory original-image comparison is performed by
+    // ReviewedTransfer::persist() immediately before the journal is staged.
+    // Do not read both complete saves redundantly here; any stale/changed
+    // bytes still produce Conflict with zero original-save writes.
     // The animation no longer needs sprites. Release up to 128 KiB of
     // decoded art, pack indices and all open NitroFS/FAT handles before
     // persisting large reviewed save images on the constrained ARM9 heap.
