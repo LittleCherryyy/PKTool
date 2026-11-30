@@ -33,7 +33,8 @@ if [ "$branch" != "dev/vpt035-private-test-build" ] && [ "$branch" != "dev/vpt03
    [ "$branch" != "dev/vpt043-ball-transformation-timing" ] &&
    [ "$branch" != "dev/vpt044-repair-ux-sound-arrival" ] &&
    [ "$branch" != "dev/vpt045-adaptive-batch-animation" ] &&
-   [ "$branch" != "dev/vpt046-balanced-transfer-pacing" ]; then
+   [ "$branch" != "dev/vpt046-balanced-transfer-pacing" ] &&
+   [ "$branch" != "dev/vpt047-fast-safe-one-tap" ]; then
     echo "Checkout a private VPT035/VPT036/VPT037 test branch first (current: $branch)." >&2
     exit 2
 fi
@@ -49,6 +50,12 @@ PY
 # Keep filename and checked-out source branch consistent. A filename is
 # not a version selector: the private build always archives the CURRENT HEAD.
 case "$(basename "$output" | tr '[:upper:]' '[:lower:]')" in
+  *vpt047*|*v047*|*onetap*)
+    if [ "$branch" != "dev/vpt047-fast-safe-one-tap" ]; then
+        echo "ERROR: VPT047 filename requires dev/vpt047-fast-safe-one-tap." >&2
+        exit 2
+    fi
+    ;;
   *vpt046*|*v046*|*balanced*)
     if [ "$branch" != "dev/vpt046-balanced-transfer-pacing" ]; then
         echo "ERROR: VPT046 filename requires dev/vpt046-balanced-transfer-pacing." >&2
@@ -134,6 +141,7 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     if [ "$branch" = "dev/vpt044-repair-ux-sound-arrival" ]; then build_id="VPT044-Polish"; fi
     if [ "$branch" = "dev/vpt045-adaptive-batch-animation" ]; then build_id="VPT045-Adaptive"; fi
     if [ "$branch" = "dev/vpt046-balanced-transfer-pacing" ]; then build_id="VPT046-Balanced"; fi
+    if [ "$branch" = "dev/vpt047-fast-safe-one-tap" ]; then build_id="VPT047-OneTap"; fi
     CI= VPT_KEEP_LOCAL=1 VPT_PRIVATE_BUILD_ID="$build_id" bash experiments/pccs/build_arm9_probe.sh
     test -s PKTool.nds
     # A working ARM9 probe is required, not a base PKTool-only build.
@@ -142,6 +150,25 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     # A different filename alone does not establish the themed build.
     # Refuse to produce a misleading VPT036 binary if this compiled ELF
     # does not contain the new UI and its explicit on-screen version ID.
+    if [ "$branch" = "dev/vpt047-fast-safe-one-tap" ]; then
+        for required in 'VPT047-OneTap' 'A: Skip animation' 'QUICK TRANSFER' 'BOX TRANSFER' 'arrived' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
+            if ! grep -aFq "$required" "$work/PKTool.elf"; then
+                echo "ERROR: VPT047 ARM9 marker missing: $required" >&2
+                exit 1
+            fi
+        done
+        if grep -aFq 'START again to MOVE Pokemon' "$work/PKTool.elf" ||
+           grep -aFq 'A / START: Skip' "$work/PKTool.elf" ||
+           grep -aFq 'Writing journal...' "$work/PKTool.elf"; then
+            echo "ERROR: VPT047 linked old confirmation or technical UI" >&2
+            exit 1
+        fi
+        if ! grep -Fq 'soundPlaySample' "$work/candidate-symbols"; then
+            echo "ERROR: VPT047 original synthesized sound engine missing" >&2
+            exit 1
+        fi
+        echo "PASS: VPT047 one-tap Transfer and faster, verified save workflow"
+    fi
     if [ "$branch" = "dev/vpt046-balanced-transfer-pacing" ]; then
         for required in 'VPT046-Balanced' 'QUICK TRANSFER' 'BOX TRANSFER' 'arrived' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
             if ! grep -aFq "$required" "$work/PKTool.elf"; then
