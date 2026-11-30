@@ -167,14 +167,18 @@ int main() {
         }
         press(app,ui::kKeyA); // accept first empty slot
         REQUIRE(same(a,sb)&&same(b,db));
-        press(app,ui::kKeyStart); // arm confirmation
+        press(app,ui::kKeyStart); // START no longer starts the transaction
         REQUIRE(!io::fileExists(j)&&same(a,sb)&&same(b,db));
-        press(app,ui::kKeyB); // cancel without writing
+        press(app,ui::kKeyA); // one deliberate A starts animation
+        REQUIRE(!io::fileExists(j)&&same(a,sb)&&same(b,db));
+        press(app,ui::kKeyB); // cancel before closed-Ball write
+        REQUIRE(std::string(app.screenName())=="Transporter"&&!io::fileExists(j));
+        REQUIRE(same(a,sb)&&same(b,db));
+        press(app,ui::kKeyB); // leave review after cancelling
         REQUIRE(std::string(app.screenName())=="Home"&&!io::fileExists(j));
         press(app,ui::kKeyY);
         for(int i=0;i<4;++i) press(app,ui::kKeyA);
-        press(app,ui::kKeyStart);
-        press(app,ui::kKeyStart);
+        press(app,ui::kKeyA); // one tap only: no second START
         REQUIRE(!io::fileExists(j)&&same(a,sb)&&same(b,db));
         // VPT041: the very same frame that ends the link animation must
         // finish the write and show success, without a journal overlay.
@@ -185,8 +189,8 @@ int main() {
         REQUIRE(!app.openSave(a));
         REQUIRE(!same(a,sb)&&!same(b,db));
     }
-    // VPT038: explicit repair is inspectable, cancellable and only moves
-    // after a second PCCS review and the existing double-START commit.
+    // VPT047: repair remains inspectable/cancellable, with re-review;
+    // a single A accepts the already-verified batch for transfer.
     {
         const auto dir=root+"/repair-ui";
         REQUIRE(io::makeDirectories(dir));
@@ -224,7 +228,7 @@ int main() {
         press(app,ui::kKeyA); // approve conversion-only repair + re-review
         REQUIRE(!app.transporterRepairConfirm());
         REQUIRE(same(source,before)&&same(target,dest)&&!io::fileExists(repairJournal));
-        press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+        press(app,ui::kKeyA); // starts after approved repair + re-review
         REQUIRE(same(source,before)&&same(target,dest)&&!io::fileExists(repairJournal));
         press(app,ui::kKeyA); // skip animation, execute the existing journal
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
@@ -303,23 +307,21 @@ int main() {
             press(app,ui::kKeyA); // Emerald
             press(app,ui::kKeyRight);press(app,ui::kKeyA); // grid: slot 1, right from slot 0
             REQUIRE(same(ga,bs)&&same(eb,bd)&&!io::fileExists(bj));
-            press(app,ui::kKeyStart); // no writes until second START
+            press(app,ui::kKeyStart); // no longer starts a reviewed transfer
             REQUIRE(same(ga,bs)&&same(eb,bd)&&!io::fileExists(bj));
-            press(app,ui::kKeyStart);
+            press(app,ui::kKeyA); // one tap starts the reviewed batch
             const uint32_t start=app.frameCount();
             REQUIRE(!io::fileExists(bj)&&same(ga,bs)&&same(eb,bd));
-            // VPT046: a TWO-Pokemon batch has a ~4.3-second opener
-            // and a ~1.75-second final spotlight (solo remains cinematic).
-            // The accepted batch must still commit precisely with the
-            // first fully CLOSED Ball, BEFORE converted artwork appears.
-            for(int f=0;f<140;++f) app.update({});
+            // VPT047: first batch capture takes ~3.6 seconds and the
+            // journal remains absent until the FIRST fully closed Ball.
+            for(int f=0;f<115;++f) app.update({});
             REQUIRE(std::string(app.screenName())=="Transporter");
             REQUIRE(!io::fileExists(bj)&&same(ga,bs)&&same(eb,bd));
-            for(int f=0;f<35;++f) app.update({});
+            for(int f=0;f<28;++f) app.update({});
             REQUIRE(std::string(app.screenName())=="Transporter");
             REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Completed);
             REQUIRE(!same(ga,bs)&&!same(eb,bd));
-            // The final Pokemon gets a readable 1.75-second journey,
+            // The final Pokemon gets a readable 1.6-second journey,
             // including a dedicated GBA arrival hold. No new write occurs.
             for(int f=0;f<1200&&std::string(app.screenName())=="Transporter";++f)
                 app.update({});
@@ -388,13 +390,13 @@ int main() {
             press(app,ui::kKeyDown);press(app,ui::kKeyX);
             press(app,ui::kKeyA);press(app,ui::kKeyA);press(app,ui::kKeyA);
             // Mixed results must never authorize the original batch.
-            press(app,ui::kKeyStart);press(app,ui::kKeyStart);press(app,ui::kKeyA);
+            press(app,ui::kKeyStart); // blocked batch cannot be started
             REQUIRE(same(ga,ms)&&same(eb,md)&&!io::fileExists(mj));
             press(app,ui::kKeyX); // explicitly re-review the ready subset
             REQUIRE(same(ga,ms)&&same(eb,md)&&!io::fileExists(mj));
-            press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+            press(app,ui::kKeyA); // one tap starts ready-only subset
             REQUIRE(same(ga,ms)&&same(eb,md)&&!io::fileExists(mj));
-            press(app,ui::kKeyA);
+            press(app,ui::kKeyA); // skip animation
             REQUIRE(std::string(app.screenName())=="TransferRecovery");
             REQUIRE(br::inspectActiveJournal(mj).state==br::StartupState::Completed);
             REQUIRE(press(app,ui::kKeyA));
@@ -519,7 +521,7 @@ int main() {
         press(app,ui::kKeySelect); // existing Bank
         REQUIRE(app.transporterRows().size()==581);
         press(app,ui::kKeyA);
-        press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+        press(app,ui::kKeyA); // one tap starts Bank destination transfer
         REQUIRE(!io::fileExists(journal)&&same(source,gb->data()));
         press(app,ui::kKeyA); // skip animation
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
@@ -555,7 +557,7 @@ int main() {
         press(app,ui::kKeySelect);REQUIRE(app.transporterRows().size()==1);
         press(app,ui::kKeyA);REQUIRE(app.transporterRows().size()==1);
         press(app,ui::kKeyA);REQUIRE(app.transporterRows().size()==420);
-        press(app,ui::kKeyA);press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+        press(app,ui::kKeyA);press(app,ui::kKeyA); // place, then start
         REQUIRE(!io::fileExists(journal)&&same(bp,before)&&same(gba,db));
         press(app,ui::kKeyA);REQUIRE(std::string(app.screenName())=="TransferRecovery");
         press(app,ui::kKeyA);REQUIRE(std::string(app.screenName())=="Home");
@@ -679,7 +681,7 @@ int main() {
         ui::App app(vc);captured.app=&app;
         press(app,ui::kKeyY);
         for(int i=0;i<4;++i) press(app,ui::kKeyA);
-        press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+        press(app,ui::kKeyA); // single-tap reviewed transfer
         const uint32_t animationStart=app.frameCount();
         REQUIRE(std::string(app.screenName())=="Transporter");
         REQUIRE(!io::fileExists(journal)&&same(source,sb)&&same(destination,db));
@@ -697,15 +699,15 @@ int main() {
         REQUIRE(countColor(top,dstColor)==0);
         REQUIRE(!io::fileExists(journal)&&same(source,sb)&&same(destination,db));
 
-        // At ~240 frames the Ball has closed around the old sprite, but
-        // the journal has NOT started; the reveal remains safely locked.
-        for(int i=0;i<115;++i) app.update({});
+        // At ~210 elapsed frames the Ball is closing, but the journal
+        // has NOT started; the revealed sprite remains locked.
+        for(int i=0;i<85;++i) app.update({});
         REQUIRE(std::string(app.screenName())=="Transporter");
         app.draw(tc,bc);
         REQUIRE(countColor(top,dstColor)==0);
         REQUIRE(!io::fileExists(journal)&&same(source,sb)&&same(destination,db));
-        // The backend commit occurs WHILE the Ball is sealed, not after
-        // the 8-second animation. Reopening is still ahead of us.
+        // The backend commit occurs WHILE the Ball is sealed, never
+        // after the 6.5-second solo animation. Reopening is still ahead.
         for(int i=0;i<32;++i) app.update({});
         REQUIRE(std::string(app.screenName())=="Transporter");
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Completed);
@@ -724,7 +726,7 @@ int main() {
         for(int i=0;i<24;++i) app.update({});
         app.draw(tc,bc);
         const size_t travellingPixels=countColor(bottom,dstColor);
-        for(int i=0;i<52;++i) app.update({});
+        for(int i=0;i<30;++i) app.update({});
         app.draw(tc,bc);
         const size_t arrivalPixels=countColor(bottom,dstColor);
         REQUIRE(travellingPixels>=100 && arrivalPixels==travellingPixels);
@@ -734,8 +736,8 @@ int main() {
         for(int i=0;i<800&&std::string(app.screenName())=="Transporter";++i)
             app.update({});
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
-        REQUIRE(app.frameCount()-animationStart>=pktool::transport_visual::kArrivalAt);
-        REQUIRE(app.frameCount()-animationStart<=pktool::transport_visual::kArrivalAt+13);
+        REQUIRE(app.frameCount()-animationStart>=pktool::transport_visual::animationFrames(1)-1);
+        REQUIRE(app.frameCount()-animationStart<=pktool::transport_visual::animationFrames(1)+2);
         REQUIRE(br::inspectActiveJournal(journal).state==br::StartupState::Completed);
         const auto& cues=captured.soundEvents;
         REQUIRE(cues.size()==5);
@@ -758,7 +760,7 @@ int main() {
         const auto journal=sc.dataDir+"/transporter/active.vpt";
         ui::App app(sc);press(app,ui::kKeyY);
         for(int i=0;i<4;++i) press(app,ui::kKeyA);
-        press(app,ui::kKeyStart);press(app,ui::kKeyStart);
+        press(app,ui::kKeyA); // start, but do not save yet
         REQUIRE(!io::fileExists(journal));
         auto changed=sb;changed[0]^=1;
         REQUIRE(put(source,changed));
