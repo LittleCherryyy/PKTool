@@ -17,6 +17,9 @@ struct StartupReview {
 struct TransferHistory {
     std::string source,destination;
     std::vector<Pokemon> pokemon;
+    // Aligned 1:1 with pokemon, reconstructed from before/after snapshots.
+    // The journal format stays unchanged and the archive is read-only.
+    std::vector<BoxSlot> destinationSlots;
 };
 bool readTransferHistory(const std::string& archive,TransferHistory& history);
 StartupReview inspectActiveJournal(const std::string& journal);
