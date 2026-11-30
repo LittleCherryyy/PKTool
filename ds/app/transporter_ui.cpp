@@ -229,7 +229,7 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
             bottom.text(kFontSmall,0,101,256,Align::Center,"L/R: "+std::to_string(transportResultPage_+1)+"/"+std::to_string((transportResultMons_.size()+9)/10),kText);
         bottom.roundRect(18,109,220,44,kCursor,kSelectedRow,2);
         bottom.text(kFontLarge,18,117,220,Align::Center,"Continue",kText);
-        bottom.text(kFontSmall,18,134,220,Align::Center,"Press A to return",kMuted);
+        bottom.text(kFontSmall,18,134,220,Align::Center,"A: Continue",kMuted);
         zones_.push_back({18,109,220,44,kKeyA});
 #else
         bottom.text(kFontSmall,0,112,256,Align::Center,"Write-enabled build needed to finish.",kYellow);
