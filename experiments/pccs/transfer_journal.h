@@ -28,12 +28,21 @@ struct JournalResult {
     JournalStatus status;
     std::string message;
 };
+// Read-only phase markers for in-RAM performance measurements. A phase marks
+// the BEGINNING of work, not a promise that the following SD I/O has ended.
+// The UI can measure CPU time per phase without altering the journal format.
+enum class TransferPhase : uint8_t {
+    PreflightRead, JournalWrite, JournalVerify, DestinationWrite,
+    DestinationVerify, SourceWrite, SourceVerify, Finished, Count
+};
 // Optional single-threaded visual heartbeat between completed SD I/O chunks.
-// Never runs concurrently with a write; it must not access any save files.
+// Never runs concurrently with a write and never accesses the user's saves.
 struct ProgressSink {
     void (*step)(void*) = nullptr;
     void* context = nullptr;
+    void (*phase)(void*,TransferPhase) = nullptr;
     void notify() const { if(step) step(context); }
+    void mark(TransferPhase p) const { if(phase) phase(context,p); }
 };
 // Explicit recovery only. Read paths from the validated fixed journal.
 JournalResult recoverActiveJournal(const std::string& journal,ProgressSink progress={});
