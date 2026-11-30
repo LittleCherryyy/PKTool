@@ -100,6 +100,7 @@ void playTransferSound(void*,ui::TransferCue cue) {
         case ui::TransferCue::Transform: start=440;end=900;break;
         case ui::TransferCue::Reveal: start=520;end=880;break;
         case ui::TransferCue::Arrive: start=720;end=970;break;
+        case ui::TransferCue::QuickArrive: start=720;end=830;break;
         case ui::TransferCue::Complete: start=600;end=960;break;
     }
     auto& buffer=gSfx[gSfxNext];
@@ -119,7 +120,8 @@ void playTransferSound(void*,ui::TransferCue cue) {
         buffer[i]=static_cast<int8_t>(triangle*amplitude/128);
     }
     DC_FlushRange(buffer,sizeof(buffer));
-    soundPlaySample(buffer,SoundFormat_8Bit,sizeof(buffer),kSfxHz,70,64,false,0);
+    soundPlaySample(buffer,SoundFormat_8Bit,sizeof(buffer),kSfxHz,
+                    cue==ui::TransferCue::QuickArrive?40:70,64,false,0);
 }
 #endif
 
