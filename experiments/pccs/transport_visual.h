@@ -155,24 +155,24 @@ constexpr int previewX(uint32_t frame) {
            frame<kArrivalAt?128+static_cast<int>((frame-kInboundAt)*76/
                                                  (kArrivalAt-kInboundAt-1)):204;
 }
-// VPT046: balanced adaptive playback. A single Pokemon keeps the cherished
-// original cinematic; only a MULTI-Pokemon batch shortens its first sequence.
-// SD writes remain synchronous at the FIRST fully closed Ball checkpoint,
-// and still gate the reveal of converted artwork for every transfer.
-constexpr uint32_t kFirstCinematicFrames=kArrivalAt+12; // solo 442 frames
-constexpr uint32_t kBatchFirstFrames=260;               // ~4.33s + actual I/O
+// VPT047: a faster but still readable visual schedule. The full reviewed
+// batch is still journaled, saved and VERIFIED once at the sealed Ball; these
+// durations NEVER shortcut filesystem work or legality validation.
+constexpr uint32_t kFirstCinematicFrames=kArrivalAt+12; // existing keyframe reference
+constexpr uint32_t kSoloFrames=390;                      // 6.5s excluding SD I/O
+constexpr uint32_t kBatchFirstFrames=218;                // ~3.63s excluding SD I/O
 constexpr uint32_t firstTransferFrames(uint32_t count) {
-    return count>1?kBatchFirstFrames:kFirstCinematicFrames;
+    return count>1?kBatchFirstFrames:kSoloFrames;
 }
 constexpr uint32_t quickMiddleFrames(uint32_t count) {
-    return count<6?78u:count<20?84u:90u; // ~1.3–1.5s each
+    return count<6?69u:count<20?73u:72u; // ~1.15–1.22s per Pokemon
 }
 constexpr uint32_t lastSpotlightFrames(uint32_t count) {
-    return count<6?105u:120u; // 1.75s / 2s with readable GBA arrival
+    return count<6?96u:105u; // readable final arrival spotlight
 }
 constexpr uint32_t animationFrames(uint32_t count) {
     if(!count) return 0;
-    if(count==1) return kFirstCinematicFrames;
+    if(count==1) return kSoloFrames;
     return kBatchFirstFrames+(count-2)*quickMiddleFrames(count)+
            lastSpotlightFrames(count);
 }
@@ -204,9 +204,9 @@ constexpr AdaptiveFrame adaptiveFrame(uint32_t count,uint32_t elapsed) {
     uint32_t index=0,phase=elapsed;
     const uint32_t first=firstTransferFrames(count);
     if(elapsed<first) {
-        // Preserve every source/capture/closed-Ball/reveal/arrival keyframe.
-        // Only the FIRST item of a batch is sped up; solo pace is untouched.
-        if(count>1) phase=static_cast<uint32_t>(
+        // Preserve source/capture/sealed-Ball/reveal/arrival keyframes
+        // while gently shortening the solo AND first batch animation.
+        phase=static_cast<uint32_t>(
             static_cast<uint64_t>(elapsed)*(kFirstCinematicFrames-1)/(first-1));
     } else {
         const uint32_t middle=quickMiddleFrames(count);
