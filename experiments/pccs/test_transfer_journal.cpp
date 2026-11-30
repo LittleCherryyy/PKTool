@@ -56,12 +56,21 @@ int main() {
         REQUIRE(fs::create_directory(folder));
         auto a=folder+"/Pok\xC3\xA9mon - Crystal Version.sav",b=folder+"/Pok\xC3\xA9mon - Ruby Version.sav",j=folder+"/transfer.vpt";
         REQUIRE(writeFixture(a,sb)&&writeFixture(b,db));
-        auto prep=br::prepareJournal(j,a,b,{0,0},{0,0});
+        std::vector<br::TransferPhase> milestones;
+        const br::ProgressSink profile{nullptr,nullptr,
+            [](void* ctx,br::TransferPhase phase) {
+                static_cast<std::vector<br::TransferPhase>*>(ctx)->push_back(phase);
+            }};
+        // Exercise the same pre-reviewed transaction used by the DS UI.
+        std::string error;std::vector<std::string> notes;
+        auto reviewed=br::ReviewedTransfer::create(a,b,sb,db,{0,0},{0,0},error,notes);
+        REQUIRE(reviewed && error.empty());
+        auto prep=reviewed->persist(j,profile);
         if(prep.status!=br::JournalStatus::Complete) std::fprintf(stderr,"%s\n",prep.message.c_str());
         REQUIRE(prep.status==br::JournalStatus::Complete);
         REQUIRE(exact(a,sb)&&exact(b,db));
         REQUIRE(br::prepareJournal(j,a,b,{0,0},{0,0}).status==br::JournalStatus::Conflict);
-        auto first=br::resumeJournal(j,a,b,stop);
+        auto first=br::resumeJournal(j,a,b,stop,profile);
         if(stop==br::StopPoint::None) REQUIRE(first.status==br::JournalStatus::Complete);
         else {
             REQUIRE(first.status==br::JournalStatus::Interrupted);
@@ -69,7 +78,7 @@ int main() {
             if(stop==br::StopPoint::DestinationMoved) REQUIRE(!io::fileExists(b)&&exact(b+".vpt-old",db));
             if(stop==br::StopPoint::SourceMoved) REQUIRE(!io::fileExists(a)&&exact(a+".vpt-old",sb));
         }
-        auto finish=br::resumeJournal(j,a,b);
+        auto finish=br::resumeJournal(j,a,b,br::StopPoint::None,profile);
         if(finish.status!=br::JournalStatus::Complete) std::fprintf(stderr,"%s\n",finish.message.c_str());
         REQUIRE(finish.status==br::JournalStatus::Complete);
         REQUIRE(exact(a+".vpt-old",sb)&&exact(b+".vpt-old",db));
@@ -81,6 +90,31 @@ int main() {
         REQUIRE(pk::pk3::toPokemon(e.data(),80).species==155);
         REQUIRE(br::resumeJournal(j,a,b).status==br::JournalStatus::Complete);
         REQUIRE(exact(a,sa)&&exact(b,da));
+        REQUIRE(!milestones.empty() &&
+                milestones.front()==br::TransferPhase::PreflightRead &&
+                milestones.back()==br::TransferPhase::Finished);
+        REQUIRE(std::find(milestones.begin(),milestones.end(),
+                br::TransferPhase::JournalVerify)!=milestones.end());
+        REQUIRE(std::find(milestones.begin(),milestones.end(),
+                br::TransferPhase::DestinationWrite)!=milestones.end());
+        REQUIRE(std::find(milestones.begin(),milestones.end(),
+                br::TransferPhase::SourceVerify)!=milestones.end());
+        // Archive format is unchanged: detailed history is RECONSTRUCTED from
+        // the exact before/after images, not from a new or unsafe metadata file.
+        REQUIRE(br::archiveActiveJournal(j).status==br::JournalStatus::Complete);
+        std::string archive;
+        for(const auto& e:fs::directory_iterator(folder)) {
+            const auto name=e.path().filename().string();
+            if(name.rfind("transfer.vpt.archive-",0)==0) archive=e.path().string();
+        }
+        REQUIRE(!archive.empty());
+        br::TransferHistory history;
+        REQUIRE(br::readTransferHistory(archive,history));
+        REQUIRE(history.pokemon.size()==1 && history.destinationSlots.size()==1);
+        REQUIRE(history.pokemon[0].species==155);
+        REQUIRE(history.destinationSlots[0].box==0 &&
+                history.destinationSlots[0].slot==0);
+        REQUIRE(br::inspectActiveJournal(j).state==br::StartupState::Clear);
         std::printf("PASS interruption case %d\n",n);
     }
     std::string folder=prefix+"/conflict";REQUIRE(fs::create_directory(folder));
