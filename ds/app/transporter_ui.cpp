@@ -14,12 +14,21 @@
 #include "experiments/pccs/transfer_journal.h"
 #include <array>
 #include <algorithm>
+#include <ctime>
 
 namespace pktool::ui {
 using namespace detail;
 namespace visual=transport_visual;
 namespace {
 constexpr size_t kMaxSave = 160 * 1024;
+// Portable CPU clock: relative estimates only; card latency can be much
+// larger and is never inferred from an idle frame or predicted animation.
+uint32_t transferCpuMs() {
+    const std::clock_t now=std::clock();
+    if(now==static_cast<std::clock_t>(-1)) return 0;
+    return static_cast<uint32_t>(
+        static_cast<uint64_t>(now)*1000u/CLOCKS_PER_SEC);
+}
 struct ConsoleScreen {int x,y,w,h;};
 ConsoleScreen drawLinkConsole(gfx::Canvas& c,visual::Console model,bool source) {
     const int x=source?9:164;
@@ -269,6 +278,16 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
     bottom.text(kFontSmall,0,148,256,Align::Center,"Recovery writes not enabled in this build",kYellow);
 #endif
 }
+void App::noteTransferPhase(pokemon::pccs_bridge::TransferPhase phase) {
+    const uint32_t now=transferCpuMs();
+    if(perfCurrentPhase_>=0 &&
+       static_cast<size_t>(perfCurrentPhase_)<perfPhaseCpuMs_.size())
+        perfPhaseCpuMs_[static_cast<size_t>(perfCurrentPhase_)]+=
+            now-perfPhaseStartMs_;
+    perfCurrentPhase_=static_cast<int>(phase);
+    perfPhaseStartMs_=now;
+    if(perfObservedPhases_<255) ++perfObservedPhases_;
+}
 void App::runTransferRecovery(pokemon::pccs_bridge::ProgressSink progress) {
 #ifdef VPT_TRANSPORTER_WRITE
     namespace br=pokemon::pccs_bridge;
@@ -315,7 +334,10 @@ bool App::commitTransporter() {
     auto dir=j.substr(0,j.find_last_of('/'));
     if(!io::makeDirectories(dir)) {transportMessage_="Could not prepare transfer. Check the SD card.";return false;}
     const pokemon::pccs_bridge::ProgressSink progress{
-        [](void* context){static_cast<App*>(context)->transferProgressFrame();},this
+        [](void* context){static_cast<App*>(context)->transferProgressFrame();},this,
+        [](void* context,pokemon::pccs_bridge::TransferPhase phase) {
+            static_cast<App*>(context)->noteTransferPhase(phase);
+        }
     };
     transferProgressFrame();
     auto r=transportReview_->persist(j,progress);
@@ -354,6 +376,9 @@ void App::openTransporter() {
     transportRepairIndices_.clear();transportRepairFocus_=0;transportRepairScroll_=0;
     transportBoxSpecies_.clear();transportAnimating_=false;transportAnimationCommitDone_=false;
     ballSilhouette_.fill(0);ballSilhouetteReady_=false;
+    perfReadCpuMs_=perfReviewCpuMs_=perfReviewStartMs_=0;
+    perfPhaseStartMs_=0;perfCurrentPhase_=-1;perfObservedPhases_=0;
+    perfPhaseCpuMs_.fill(0);
     transportMessage_.clear();transportAccepted_=false;transportConfirm_=false;
     screen_=Screen::Transporter;
     syncTransportCatalog();
@@ -652,9 +677,11 @@ void App::transporterSelectSave(bool source) {
         for(auto& save:transportCatalog_) if(save.path==current.path) save.boxIntegrityOk=false;
         transportRows_[transportCursor_]=destinationRow(current,transportSelected_.size());
     };
+    const uint32_t readStarted=transferCpuMs();
     if(!readStartupImage(path,bytes) && !readImage(path,bytes)) {
         invalidateDestination();transportMessage_="Cannot read save - choose another";return;
     }
+    perfReadCpuMs_+=transferCpuMs()-readStarted;
     auto loaded=saves::loadSaveFile(bytes);
     if(!loaded || !saves::validateSave(*loaded) || !pokemon::pccs_bridge::supportedLanguage(loaded->language()) ||
        (source?(loaded->format()!=1 && loaded->format()!=2):loaded->format()!=3)) {
@@ -800,11 +827,13 @@ void App::transporterPreview() {
     clearStartupImages(); // release preload RAM before retaining both 128KB snapshots
     transportNotes_.clear();transportAccepted_=false;
     transportEntries_.clear();transportReview_.reset();
+    perfReviewStartMs_=transferCpuMs();
     transportBatch_=std::make_unique<br::ReviewedBatch>(transportSource_,transportDest_,
         transportSourceBytes_,transportDestBytes_,pairs,transportLanguage_,transportRepairIndices_);
 }
 void App::tickTransportPreview() {
     if(!transportBatch_->step()) return;
+    perfReviewCpuMs_+=transferCpuMs()-perfReviewStartMs_;
     transportReview_=transportBatch_->take(transportMessage_,transportNotes_,&transportEntries_);
     transportBatch_.reset();
     const auto& pairs=transportReviewPairs_;
