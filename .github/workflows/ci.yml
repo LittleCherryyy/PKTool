@@ -31,14 +31,14 @@ jobs:
       - name: Build PKTool.nds
         run: make -j "$(nproc)"
       - name: Check VPT044 audio callback compiles in transporter-enabled ARM9
-        if: github.ref_name == 'dev/vpt044-repair-ux-sound-arrival' || github.ref_name == 'dev/vpt045-adaptive-batch-animation'
+        if: github.ref_name == 'dev/vpt044-repair-ux-sound-arrival' || github.ref_name == 'dev/vpt045-adaptive-batch-animation' || github.ref_name == 'dev/vpt046-balanced-transfer-pacing'
         run: |
           ${DEVKITARM}/bin/arm-none-eabi-g++ -march=armv5te -std=gnu++17 \
             -O2 -DARM9 -D__NDS__ -DVPT_TRANSPORTER_PREVIEW \
             -I. -I${DEVKITPRO}/calico/include -I${DEVKITPRO}/libnds/include \
             -I${DEVKITPRO}/portlibs/nds/include -fsyntax-only ds/main.cpp
       - name: Check private Transporter UI compiles with real ARM9 integer types
-        if: github.ref_name == 'dev/vpt045-adaptive-batch-animation'
+        if: github.ref_name == 'dev/vpt045-adaptive-batch-animation' || github.ref_name == 'dev/vpt046-balanced-transfer-pacing'
         run: |
           # Public-only syntax check. No PCCS library or private NDS output.
           # Cross-compiler uint32_t is unsigned long; this catches accidental
