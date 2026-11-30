@@ -449,6 +449,14 @@ void App::clearStartupImages() {
 // verified again from disk before ANY transaction; this is never a write cache.
 void App::tickStartupPreload() {
     if(!scanned_) return;
+    // On original DS RAM, never let preloading compete with journal staging.
+    // This is an optional memory-pressure escape hatch; no save is written.
+    if(config_.freeMemory && config_.freeMemory()<768u*1024u) {
+        clearStartupImages();
+        preloadIndex_=preloadOrder_.size();
+        preloadArtQueue_.clear();preloadArtIndex_=0;
+        return;
+    }
     // First finish the bounded save cache. Only after that prewarm actual art
     // on separate frames to keep the Home animation responsive.
     if(preloadIndex_>=preloadOrder_.size()) {
@@ -461,6 +469,13 @@ void App::tickStartupPreload() {
     }
     constexpr size_t kMaxCacheBytes=384u*1024u;
     constexpr size_t kMaxCacheFiles=8;
+    const auto queueArt=[this](const std::string& kind,uint16_t species) {
+        if(!species || preloadArtQueue_.size()>=8) return;
+        if(std::find_if(preloadArtQueue_.begin(),preloadArtQueue_.end(),
+            [&](const WarmSprite& x){return x.kind==kind && x.species==species;})
+               ==preloadArtQueue_.end())
+            preloadArtQueue_.push_back({kind,species});
+    };
     const auto& entry=saveFiles_[preloadOrder_[preloadIndex_++]];
     const unsigned generation=saves::gameGeneration(entry.game);
     if(generation<1 || generation>3 ||
@@ -480,8 +495,7 @@ void App::tickStartupPreload() {
         preloadedImages_.push_back({entry.path,size,modified,std::move(image)});
         // One image per idle frame; the total decoded sprite budget remains
         // enforced by SpriteStore (128 KiB). Prepare a few high-value covers.
-        if(preloadArtQueue_.size()<8)
-            preloadArtQueue_.push_back({"front",saves::coverSpecies(entry.version)});
+        queueArt("front",saves::coverSpecies(entry.version));
         if(generation<=2 && preloadArtQueue_.size()<8) {
             auto source=saves::loadSaveFile(preloadedImages_.back().bytes);
             if(source) {
@@ -498,7 +512,7 @@ void App::tickStartupPreload() {
                             raw[fmt==1?pokemon::pk1::kLanguageOffset:pokemon::pk2::kLanguageOffset]=source->language();
                             const auto mon=pokemon::entity::decode(fmt,raw.data(),source->storedSize());
                             const char* kind=visual::spriteKind({detected.suggested,source->language()==1},mon.shiny);
-                            if(kind && mon.species) preloadArtQueue_.push_back({kind,mon.species});
+                            if(kind) queueArt(kind,mon.species);
                             found=true;break;
                         }
                         if(found) break;
