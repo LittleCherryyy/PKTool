@@ -1203,7 +1203,7 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     const int bottomOpening=opening*21/visual::kBallMaxOpening;
     const bool sealed=change&&opening==0;
     const char* stage=playback.accelerated?
-        (arrival?"WELCOME TO GBA":"QUICK TRANSFER"):
+        (arrival?"WELCOME TO GBA":count>=20?"BOX TRANSFER":"QUICK TRANSFER"):
         departure?"READY FOR TRANSFER":
         outbound?"LEAVING GAME BOY":change?(after?"THE NEW POKEMON!":"A NEW GENERATION"):
         inbound?"ON THE WAY TO GBA":"WELCOME TO GBA";
