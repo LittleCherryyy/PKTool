@@ -50,7 +50,7 @@ enum Key : uint32_t {
 
 // Short, original SFX cues, generated on-device on the DSi. The portable
 // UI communicates events but never handles ARM9 audio hardware.
-enum class TransferCue : uint8_t { Depart, Capture, Transform, Reveal, Arrive, Complete };
+enum class TransferCue : uint8_t { Depart, Capture, Transform, Reveal, Arrive, QuickArrive, Complete };
 
 struct Input {
     uint32_t pressed = 0;   // keys that went down this frame
