@@ -308,19 +308,19 @@ int main() {
             press(app,ui::kKeyStart);
             const uint32_t start=app.frameCount();
             REQUIRE(!io::fileExists(bj)&&same(ga,bs)&&same(eb,bd));
-            // Two Pokemon: full original cinematic + final spotlight,
-            // NOT two 480-frame animations or a second save transaction.
-            // The whole reviewed batch must commit at the FIRST closed-Ball
-            // checkpoint, while the remaining cinematic stays on screen.
-            for(int f=0;f<220;++f) app.update({});
+            // VPT046: a TWO-Pokemon batch has a ~4.3-second opener
+            // and a ~1.75-second final spotlight (solo remains cinematic).
+            // The accepted batch must still commit precisely with the
+            // first fully CLOSED Ball, BEFORE converted artwork appears.
+            for(int f=0;f<140;++f) app.update({});
             REQUIRE(std::string(app.screenName())=="Transporter");
             REQUIRE(!io::fileExists(bj)&&same(ga,bs)&&same(eb,bd));
-            for(int f=0;f<70;++f) app.update({});
+            for(int f=0;f<35;++f) app.update({});
             REQUIRE(std::string(app.screenName())=="Transporter");
             REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Completed);
             REQUIRE(!same(ga,bs)&&!same(eb,bd));
-            // The final Pokemon gets its ~1.4-second arrival spotlight.
-            // No additional journal transaction is permitted.
+            // The final Pokemon gets a readable 1.75-second journey,
+            // including a dedicated GBA arrival hold. No new write occurs.
             for(int f=0;f<1200&&std::string(app.screenName())=="Transporter";++f)
                 app.update({});
             REQUIRE(std::string(app.screenName())=="TransferRecovery");
