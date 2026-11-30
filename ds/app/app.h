@@ -124,6 +124,8 @@ public:
     const std::vector<std::string>& transporterRows() const {return transportRows_;}
     int transporterCursorIndex() const {return transportCursor_;}
     uint8_t transporterObservedPhaseCount() const {return perfObservedPhases_;}
+    int transporterHistorySelection() const {return transportHistorySelection_;}
+    size_t transporterHistoryCount() const {return transportHistory_.pokemon.size();}
     bool transporterChoosingEdition() const {return transportPhase_==TransportPhase::Edition;}
     bool transporterRepairConfirm() const {return transportPhase_==TransportPhase::RepairConfirm;}
     bool startupCatalogReady() const {return scanned_ && !transportScan_;}
