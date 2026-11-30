@@ -1184,8 +1184,8 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     const uint32_t duration=transportAnimationDuration();
     const uint32_t elapsed=std::min<uint32_t>(duration ? duration-1 : 0,
                                               frame_-transportAnimationStart_);
-    // The first Pokemon retains its full 7.4 s cinematic, the others use
-    // compact but keyframe-accurate journeys; the last gets a longer reveal.
+    // Solo keeps the original cinematic, but batches use a shorter first
+    // conversion and readable intermediate Ball/arrival phases.
     const auto playback=visual::adaptiveFrame(static_cast<uint32_t>(count),elapsed);
     const size_t idx=playback.pokemonIndex;
     const uint8_t generation=idx<transportEntries_.size()?transportEntries_[idx].mon.format:transportGeneration_;
