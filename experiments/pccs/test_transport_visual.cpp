@@ -67,21 +67,21 @@ int main() {
         if(i>v::kInboundAt&&v::linkStage(i)==T::Inbound)
             assert(v::cableX(i)>=v::cableX(i-1));
     }
-    // VPT046: do not accelerate SOLO transfers; the FIRST batch Pokemon
-    // shortens to ~4.33 s, the next ones get readable 1.3–1.5 s journeys.
-    // A 12–18 frame visible arrival hold makes the counter legible.
+    // VPT047: faster visual pacing with unchanged exact-save verification.
+    // A 12–18 frame arrival hold makes every converted sprite legible.
     static_assert(v::kFirstCinematicFrames==442);
-    static_assert(v::kBatchFirstFrames==260);
+    static_assert(v::kSoloFrames==390);
+    static_assert(v::kBatchFirstFrames==218);
     static_assert(v::animationFrames(0)==0);
-    static_assert(v::animationFrames(1)==442);
-    static_assert(v::animationFrames(2)==365);
-    static_assert(v::animationFrames(5)==599);
-    static_assert(v::animationFrames(6)==716);
-    static_assert(v::animationFrames(19)==1808);
-    static_assert(v::animationFrames(20)==2000);
-    static_assert(v::animationFrames(30)==2900);
-    assert(v::firstTransferFrames(1)==442);
-    assert(v::firstTransferFrames(2)==260);
+    static_assert(v::animationFrames(1)==390);
+    static_assert(v::animationFrames(2)==314);
+    static_assert(v::animationFrames(5)==521);
+    static_assert(v::animationFrames(6)==615);
+    static_assert(v::animationFrames(19)==1564);
+    static_assert(v::animationFrames(20)==1619);
+    static_assert(v::animationFrames(30)==2339);
+    assert(v::firstTransferFrames(1)==390);
+    assert(v::firstTransferFrames(2)==218);
     for(uint32_t count=1;count<=30;++count) {
         const uint32_t duration=v::animationFrames(count);
         uint32_t previousIndex=0,previousArrived=0;
@@ -109,9 +109,8 @@ int main() {
             const uint32_t first=v::firstTransferFrames(count);
             if(frame<first) {
                 assert(current.pokemonIndex==0);
-                const uint32_t expected=count==1?frame:
-                    static_cast<uint32_t>(
-                        static_cast<uint64_t>(frame)*441/(first-1));
+                const uint32_t expected=static_cast<uint32_t>(
+                    static_cast<uint64_t>(frame)*441/(first-1));
                 assert(current.phase==expected);
                 assert(current.phase>=lastFirstPhase);
                 if(lastFirstPhase<v::kCommitFrame &&
