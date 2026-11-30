@@ -254,6 +254,7 @@ private:
     std::vector<std::string> transportHistoryPaths_;
     pokemon::pccs_bridge::TransferHistory transportHistory_;
     int transportHistoryIndex_=0;
+    int transportHistorySelection_=0; // selected Pokemon in current archived batch
     void openTransportBank();
     void openTransportBankSource();
     void openTransferHistory();
