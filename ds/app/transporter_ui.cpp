@@ -1180,14 +1180,15 @@ void App::drawTransferCommitHold(Canvas& top,Canvas& bottom) {
     bottom.text(kFontSmall,0,179,256,Align::Center,"Keep your Nintendo DS powered on",kMuted);
 }
 void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
-    const uint32_t duration=transportAnimationDuration();
-    const uint32_t elapsed=std::min(duration-1,frame_-transportAnimationStart_);
     const size_t count=transportResultMons_.size();
-    const bool finale=elapsed>=count*kLinkFramesPerPokemon;
-    const size_t idx=count?std::min(count-1,static_cast<size_t>(elapsed/kLinkFramesPerPokemon)):0;
+    const uint32_t duration=transportAnimationDuration();
+    const uint32_t elapsed=std::min(std::max(1u,duration)-1,frame_-transportAnimationStart_);
+    // The first Pokemon retains its full 7.4 s cinematic, the others use
+    // compact but keyframe-accurate journeys; the last gets a longer reveal.
+    const auto playback=visual::adaptiveFrame(static_cast<uint32_t>(count),elapsed);
+    const size_t idx=playback.pokemonIndex;
     const uint8_t generation=idx<transportEntries_.size()?transportEntries_[idx].mon.format:transportGeneration_;
-    const uint32_t phase=finale?visual::kLinkFramesPerPokemon-1:
-                         elapsed%kLinkFramesPerPokemon;
+    const uint32_t phase=playback.phase;
     const auto step=visual::linkStage(phase);
     const bool departure=step==visual::LinkStage::Departure;
     const bool outbound=step==visual::LinkStage::Outbound;
@@ -1201,7 +1202,9 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
     const int topOpening=opening*13/visual::kBallMaxOpening;
     const int bottomOpening=opening*21/visual::kBallMaxOpening;
     const bool sealed=change&&opening==0;
-    const char* stage=finale?"ALMOST THERE!":departure?"READY FOR TRANSFER":
+    const char* stage=playback.accelerated?
+        (arrival?"WELCOME TO GBA":"QUICK TRANSFER"):
+        departure?"READY FOR TRANSFER":
         outbound?"LEAVING GAME BOY":change?(after?"THE NEW POKEMON!":"A NEW GENERATION"):
         inbound?"ON THE WAY TO GBA":"WELCOME TO GBA";
 
@@ -1263,7 +1266,7 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
         top.text(kFontSmall,0,167,102,Align::Center,visual::label(transportSourceVisual_),kText);
         top.text(kFontSmall,154,167,102,Align::Center,visual::label(transportDestVisual_),kText);
         top.text(kFontSmall,0,180,256,Align::Center,
-                 finale?"One moment...":std::to_string(idx+1)+" / "+std::to_string(count)+" Pokemon",kAccent);
+                 std::to_string(idx+1)+" / "+std::to_string(count)+" Pokemon",kAccent);
 
         bottom.roundRect(8,6,240,126,kBorder,kPanel,2);
         if(change) {
@@ -1309,7 +1312,7 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
             // Departure holds the original at LEFT of the already-open Ball,
             // making the opening visible before the old sprite approaches.
             // Arrival holds the converted artwork at RIGHT for easy reading.
-            const bool destinationHold=arrival||finale;
+            const bool destinationHold=arrival;
             drawSpecialTransferBall(bottom,128,65,24,
                 opening*15/visual::kBallMaxOpening,elapsed);
             drawTransportSprite(bottom,destinationHold?mon:original,
@@ -1319,15 +1322,25 @@ void App::drawTransportAnimation(Canvas& top,Canvas& bottom) {
                 destinationHold?transportDestVisual_:transportSourceVisual_);
         }
         bottom.text(kFontLarge,8,136,240,Align::Center,
-                    finale?"Nearly complete!":after?mon.nickname:original.nickname,kText);
-        bottom.text(kFontSmall,8,152,240,Align::Center,
-                    finale?"A new adventure awaits":sealed?"Transformation in progress":
-                    change?(after?"New generation artwork":"Watch the special Ball"):
-                    outbound?"From the original game":inbound?"To the new generation":
-                    arrival?"Welcome to your new home":"Your Pokemon is ready",kMuted);
+                    after?mon.nickname:original.nickname,kText);
+        const std::string status=count>1?
+            std::to_string(playback.arrived)+" / "+std::to_string(count)+" arrived":
+            sealed?"Transformation in progress":
+            change?(after?"New generation artwork":"Watch the special Ball"):
+            outbound?"From the original game":inbound?"To the new generation":
+            arrival?"Welcome to your new home":"Your Pokemon is ready";
+        bottom.text(kFontSmall,8,152,240,Align::Center,status,kMuted);
     }
     bottom.roundRect(13,164,230,8,kBorder,kPanelDark);
-    bottom.fillRect(15,166,static_cast<int>(226*elapsed/std::max<uint32_t>(1,duration-1)),4,kAccent);
+    // Smooth visual arrival progress, distinct from the already verified
+    // atomic batch write. No claim of per-Pokemon disk commits.
+    const uint32_t visualTotal=std::max<uint32_t>(1,static_cast<uint32_t>(count));
+    const uint32_t visualFrame=std::min(visual::kFirstCinematicFrames-1,phase);
+    const uint64_t fraction=static_cast<uint64_t>(playback.pokemonIndex)*
+                            visual::kFirstCinematicFrames+visualFrame;
+    const int progress=static_cast<int>(226u*fraction/
+                            (static_cast<uint64_t>(visualTotal)*visual::kFirstCinematicFrames));
+    bottom.fillRect(15,166,progress,4,kAccent);
     bottom.text(kFontSmall,0,179,256,Align::Center,"A / START: Skip",kMuted);
 }
 void App::drawTransporter(Canvas& top,Canvas& bottom) {
