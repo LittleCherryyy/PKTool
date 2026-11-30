@@ -236,19 +236,28 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
 #endif
         return;
     }
-    top.text(kFontLarge,8,45,240,Align::Center,"Transfer needs attention",kYellow);
-    top.text(kFontSmall,8,68,240,Align::Center,
-        transferStartup_.state==StartupState::Pending?"Transfer was interrupted.":"Save data could not be verified.",kText);
-    marqueeActive_ |= drawMarquee(top,8,87,240,Align::Left,"From: "+transferStartup_.source,kMuted,frame_-marqueeStart_);
-    marqueeActive_ |= drawMarquee(top,8,101,240,Align::Left,"To: "+transferStartup_.destination,kMuted,frame_-marqueeStart_);
-    top.text(kFontSmall,8,124,240,Align::Center,"Do not open either save in a game.",kYellow);
-    top.text(kFontSmall,8,140,240,Align::Center,"Keep all save and backup files.",kMuted);
+    const bool recoverable=transferStartup_.state==StartupState::Pending;
+    top.text(kFontLarge,8,45,240,Align::Center,
+        recoverable?"Transfer interrupted":"Transfer needs attention",kYellow);
+    top.text(kFontSmall,8,65,240,Align::Center,
+        recoverable?"Original journal preserved. X: Resume safely.":
+                    "Conflict detected. No automatic writes allowed.",kText);
+    marqueeActive_ |= drawMarquee(top,8,82,240,Align::Left,
+        "Status: "+transferStartup_.message,kYellow,frame_-marqueeStart_);
+    marqueeActive_ |= drawMarquee(top,8,100,240,Align::Left,
+        "From: "+io::fileName(transferStartup_.source),kMuted,frame_-marqueeStart_);
+    marqueeActive_ |= drawMarquee(top,8,114,240,Align::Left,
+        "To: "+io::fileName(transferStartup_.destination),kMuted,frame_-marqueeStart_);
+    top.text(kFontSmall,8,137,240,Align::Center,
+        "Keep BOTH saves, journal and .vpt-old backups.",kYellow);
+    top.text(kFontSmall,8,152,240,Align::Center,
+        "Do not load either save until resolved.",kMuted);
     bottom.clear(kBackground);
     bottom.text(kFontLarge,0,44,256,Align::Center,"Your Pokemon come first",kText);
 #ifdef VPT_TRANSPORTER_WRITE
     bottom.text(kFontSmall,0,70,256,Align::Center,
-        transferStartup_.state==StartupState::Pending?"X: Finish interrupted transfer":
-        "Save files need to be checked",kYellow);
+        recoverable?"X: Resume exactly recorded transaction":
+        "Blocked: inspect files on PC; never overwrite",kYellow);
 #else
     bottom.text(kFontSmall,0,70,256,Align::Center,"Read-only recovery inspection",kMuted);
 #endif
