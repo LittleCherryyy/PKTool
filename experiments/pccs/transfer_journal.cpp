@@ -363,12 +363,19 @@ JournalResult ReviewedTransfer::persist(const std::string& journal,ProgressSink 
     auto j=normalized(journal);
     if(!distinct(j,source_,destination_)||exists(j)||exists(j+".new")||
        exists(source_+".vpt-old")||exists(source_+".vpt-new")||
-       exists(destination_+".vpt-old")||exists(destination_+".vpt-new")||!originalsMatch())
+       exists(destination_+".vpt-old")||exists(destination_+".vpt-new"))
         return result(Status::Conflict,"Reviewed files changed or transaction conflict");
     Record r{source_,destination_,sourceBefore_,destinationBefore_,staged_.sourceAfter,staged_.destinationAfter};
     auto bytes=encode(r);
-    if(bytes.size()>maxJournal||!originalsMatch()||!writeNew(j+".new",bytes,progress)||
-       !moveNew(j+".new",j)||!exact(j,bytes,progress))
+    if(bytes.size()>maxJournal)
+        return result(Status::IoError,"Reviewed journal exceeds size limit");
+    // Exactly one source+destination readback HERE, immediately before
+    // writing. Earlier builds read both saves before and after encoding.
+    // Never remove this final check; stale external changes must conflict.
+    if(!originalsMatch())
+        return result(Status::Conflict,"Reviewed files changed or transaction conflict");
+    if(!writeNew(j+".new",bytes,progress)||!moveNew(j+".new",j)||
+       !exact(j,bytes,progress))
         return result(Status::IoError,"Cannot persist and verify reviewed journal");
     progress.notify();
     return result(Status::Complete,"Reviewed journal prepared; originals untouched");
