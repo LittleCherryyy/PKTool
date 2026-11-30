@@ -135,7 +135,7 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     # Refuse to produce a misleading VPT036 binary if this compiled ELF
     # does not contain the new UI and its explicit on-screen version ID.
     if [ "$branch" = "dev/vpt045-adaptive-batch-animation" ]; then
-        for required in 'VPT045-Adaptive' 'QUICK TRANSFER' 'arrived' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
+        for required in 'VPT045-Adaptive' 'QUICK TRANSFER' 'BOX TRANSFER' 'arrived' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
             if ! grep -aFq "$required" "$work/PKTool.elf"; then
                 echo "ERROR: VPT045 ARM9 marker missing: $required" >&2
                 exit 1
