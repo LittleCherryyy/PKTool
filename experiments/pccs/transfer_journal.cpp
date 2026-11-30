@@ -280,8 +280,10 @@ bool readTransferHistory(const std::string& archive,TransferHistory& history) {
         bank::Bank before,after;
         if(!loadTransferBank(r.db,before)||!loadTransferBank(r.da,after)) return false;
         for(int b=0;b<bank::Bank::kBoxCount;++b) for(int s=0;s<bank::Bank::kSlotsPerBox;++s)
-            if(!before.format(b,s)&&after.format(b,s)==3)
+            if(!before.format(b,s)&&after.format(b,s)==3) {
                 history.pokemon.push_back(pk3::toPokemon(after.entity(b,s),80));
+                history.destinationSlots.push_back({b,s});
+            }
     } else {
         auto before=saves::loadSaveFile(r.db),after=saves::loadSaveFile(r.da);
         if(!before||!after||before->format()!=3||after->format()!=3||
@@ -289,10 +291,15 @@ bool readTransferHistory(const std::string& archive,TransferHistory& history) {
         std::array<uint8_t,entity::kMaxPartySize> raw{};
         for(int b=0;b<before->boxCount();++b) for(int s=0;s<before->boxSlotCount();++s)
             if(before->readBoxSlot(b,s,raw.data())==saves::SlotState::Empty&&
-               after->readBoxSlot(b,s,raw.data())==saves::SlotState::Valid)
+               after->readBoxSlot(b,s,raw.data())==saves::SlotState::Valid) {
                 history.pokemon.push_back(pk3::toPokemon(raw.data(),80));
+                history.destinationSlots.push_back({b,s});
+            }
     }
-    if(history.pokemon.empty()||history.pokemon.size()>kMaxBatch) {history={};return false;}
+    if(history.pokemon.empty()||history.pokemon.size()>kMaxBatch ||
+       history.destinationSlots.size()!=history.pokemon.size()) {
+        history={};return false;
+    }
     history.source=r.source;history.destination=r.dest;return true;
 }
 std::unique_ptr<ReviewedTransfer> ReviewedTransfer::create(
