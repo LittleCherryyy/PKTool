@@ -155,20 +155,25 @@ constexpr int previewX(uint32_t frame) {
            frame<kArrivalAt?128+static_cast<int>((frame-kInboundAt)*76/
                                                  (kArrivalAt-kInboundAt-1)):204;
 }
-// VPT045: adaptive animation pacing. All timing is purely visual; the whole
-// accepted batch is journaled, written and verified ONCE while the first Ball
-// is sealed. These helpers never touch the save or legality pipeline.
-constexpr uint32_t kFirstCinematicFrames=kArrivalAt+12; // VPT044 single transfer
+// VPT046: balanced adaptive playback. A single Pokemon keeps the cherished
+// original cinematic; only a MULTI-Pokemon batch shortens its first sequence.
+// SD writes remain synchronous at the FIRST fully closed Ball checkpoint,
+// and still gate the reveal of converted artwork for every transfer.
+constexpr uint32_t kFirstCinematicFrames=kArrivalAt+12; // solo 442 frames
+constexpr uint32_t kBatchFirstFrames=260;               // ~4.33s + actual I/O
+constexpr uint32_t firstTransferFrames(uint32_t count) {
+    return count>1?kBatchFirstFrames:kFirstCinematicFrames;
+}
 constexpr uint32_t quickMiddleFrames(uint32_t count) {
-    return count<6?24u:count<20?50u:55u;
+    return count<6?78u:count<20?84u:90u; // ~1.3–1.5s each
 }
 constexpr uint32_t lastSpotlightFrames(uint32_t count) {
-    return count<6?85u:120u;
+    return count<6?105u:120u; // 1.75s / 2s with readable GBA arrival
 }
 constexpr uint32_t animationFrames(uint32_t count) {
     if(!count) return 0;
     if(count==1) return kFirstCinematicFrames;
-    return kFirstCinematicFrames + (count-2)*quickMiddleFrames(count) +
+    return kBatchFirstFrames+(count-2)*quickMiddleFrames(count)+
            lastSpotlightFrames(count);
 }
 struct AdaptiveFrame {
@@ -178,18 +183,35 @@ struct AdaptiveFrame {
     bool finalPokemon=false;
     uint32_t arrived=0;
 };
-// Original sprite scale, Ball capture, sealed transformation and GBA arrival
-// retain all existing visual keyframes, even in the shortened timeline. The
-// first Pokemon remains entirely cinematic, and the last has a longer arrival.
+// Return the standard 0..441 keyframe on a shorter animation clock.
+// The final arrival gets a separate 12–18 frame hold rather than being
+// compressed into an imperceptible one- or two-frame flicker.
+constexpr uint32_t compressedPhase(uint32_t local,uint32_t frames) {
+    const uint32_t hold=frames>=100?18u:12u;
+    const uint32_t travel=frames-hold;
+    if(local<travel) {
+        return static_cast<uint32_t>(static_cast<uint64_t>(local)*
+                (kArrivalAt-1)/(travel-1));
+    }
+    return kArrivalAt+static_cast<uint32_t>(
+        static_cast<uint64_t>(local-travel)*
+        (kFirstCinematicFrames-1-kArrivalAt)/(hold-1));
+}
 constexpr AdaptiveFrame adaptiveFrame(uint32_t count,uint32_t elapsed) {
     if(!count) return {};
     const uint32_t duration=animationFrames(count);
     if(elapsed>=duration) elapsed=duration-1;
     uint32_t index=0,phase=elapsed;
-    if(count>1&&elapsed>=kFirstCinematicFrames) {
+    const uint32_t first=firstTransferFrames(count);
+    if(elapsed<first) {
+        // Preserve every source/capture/closed-Ball/reveal/arrival keyframe.
+        // Only the FIRST item of a batch is sped up; solo pace is untouched.
+        if(count>1) phase=static_cast<uint32_t>(
+            static_cast<uint64_t>(elapsed)*(kFirstCinematicFrames-1)/(first-1));
+    } else {
         const uint32_t middle=quickMiddleFrames(count);
         const uint32_t middleTotal=(count-2)*middle;
-        const uint32_t offset=elapsed-kFirstCinematicFrames;
+        const uint32_t offset=elapsed-first;
         uint32_t local=0,frames=1;
         if(offset<middleTotal) {
             index=1+offset/middle;
@@ -200,8 +222,7 @@ constexpr AdaptiveFrame adaptiveFrame(uint32_t count,uint32_t elapsed) {
             local=offset-middleTotal;
             frames=lastSpotlightFrames(count);
         }
-        phase=static_cast<uint32_t>(
-            static_cast<uint64_t>(local)*(kFirstCinematicFrames-1)/(frames-1));
+        phase=compressedPhase(local,frames);
     }
     const uint32_t arrived=index+(phase>=kArrivalAt?1u:0u);
     return {index,phase,index>0,index==count-1,arrived};
