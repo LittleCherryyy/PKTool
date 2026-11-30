@@ -67,6 +67,43 @@ int main() {
         if(i>v::kInboundAt&&v::linkStage(i)==T::Inbound)
             assert(v::cableX(i)>=v::cableX(i-1));
     }
+    // VPT045: automatic short-box/large-box pacing; the original cinematic
+    // keyframes remain untouched for the first Pokemon, and each additional
+    // Pokemon gets every visual stage before the next arrival.
+    static_assert(v::kFirstCinematicFrames==442);
+    static_assert(v::animationFrames(0)==0);
+    static_assert(v::animationFrames(1)==442);
+    static_assert(v::animationFrames(2)==527);
+    static_assert(v::animationFrames(5)==599);
+    static_assert(v::animationFrames(6)==762);
+    static_assert(v::animationFrames(19)==1412);
+    static_assert(v::animationFrames(20)==1552);
+    static_assert(v::animationFrames(30)==2102);
+    for(uint32_t count=1;count<=30;++count) {
+        const uint32_t duration=v::animationFrames(count);
+        uint32_t previousIndex=0,previousArrived=0;
+        std::vector<bool> sawArrival(count,false);
+        for(uint32_t frame=0;frame<duration;++frame) {
+            const auto current=v::adaptiveFrame(count,frame);
+            assert(current.pokemonIndex<count&&current.phase<=441);
+            assert(current.pokemonIndex>=previousIndex);
+            assert(current.arrived>=previousArrived&&current.arrived<=count);
+            assert(current.finalPokemon==(current.pokemonIndex==count-1));
+            assert(current.accelerated==(current.pokemonIndex>0));
+            assert(current.arrived==current.pokemonIndex+
+                   (current.phase>=v::kArrivalAt?1u:0u));
+            if(current.phase>=v::kArrivalAt) sawArrival[current.pokemonIndex]=true;
+            if(frame<v::kFirstCinematicFrames) {
+                assert(current.pokemonIndex==0);
+                assert(current.phase==frame);
+            }
+            previousIndex=current.pokemonIndex;
+            previousArrived=current.arrived;
+        }
+        assert(previousArrived==count);
+        for(const bool arrived:sawArrival) assert(arrived);
+        assert(v::adaptiveFrame(count,duration).arrived==count);
+    }
     assert(std::string(v::spriteKind({E::Blue,false}))==std::string(v::spriteKind({E::Red,false})));
     assert(std::string(v::spriteKind({E::Ruby,false}))!=std::string(v::spriteKind({E::Emerald,false})));
     assert(v::options(G::RedBlue,true).size()==3&&v::options(G::RedBlue,false).size()==2);
