@@ -122,6 +122,8 @@ public:
 #ifdef VPT_TRANSPORTER_PREVIEW
     bool transporterBusy() const {return bool(transportScan_)||transportLoadBox_>=0||bool(transportBatch_);}
     const std::vector<std::string>& transporterRows() const {return transportRows_;}
+    int transporterCursorIndex() const {return transportCursor_;}
+    uint8_t transporterObservedPhaseCount() const {return perfObservedPhases_;}
     bool transporterChoosingEdition() const {return transportPhase_==TransportPhase::Edition;}
     bool transporterRepairConfirm() const {return transportPhase_==TransportPhase::RepairConfirm;}
     bool startupCatalogReady() const {return scanned_ && !transportScan_;}
