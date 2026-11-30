@@ -379,11 +379,15 @@ JournalResult ReviewedTransfer::persist(const std::string& journal,ProgressSink 
     // Exactly one source+destination readback HERE, immediately before
     // writing. Earlier builds read both saves before and after encoding.
     // Never remove this final check; stale external changes must conflict.
+    progress.mark(TransferPhase::PreflightRead);
     if(!originalsMatch())
         return result(Status::Conflict,"Reviewed files changed or transaction conflict");
-    if(!writeNew(j+".new",bytes,progress)||!moveNew(j+".new",j)||
-       !exact(j,bytes,progress))
-        return result(Status::IoError,"Cannot persist and verify reviewed journal");
+    progress.mark(TransferPhase::JournalWrite);
+    if(!writeNew(j+".new",bytes,progress)||!moveNew(j+".new",j))
+        return result(Status::IoError,"Cannot stage reviewed journal");
+    progress.mark(TransferPhase::JournalVerify);
+    if(!exact(j,bytes,progress))
+        return result(Status::IoError,"Cannot verify reviewed journal");
     progress.notify();
     return result(Status::Complete,"Reviewed journal prepared; originals untouched");
 }
@@ -415,18 +419,23 @@ JournalResult resumeJournal(const std::string& journal,const std::string& source
     // Journal must be durable before either original is renamed.
     if(!syncFile(j)||!syncParent(j)) return result(Status::IoError,"Cannot sync journal");
     progress.notify();
+    progress.mark(TransferPhase::DestinationWrite);
     auto dest=apply(d,r.db,r.da,stop==StopPoint::DestinationMoved,progress);
     if(dest.status!=Status::Complete) return dest;
+    progress.mark(TransferPhase::DestinationVerify);
     if(!exact(d,r.da)||!syncFile(d)||!syncParent(d))
         return result(Status::IoError,"Destination not durable");
     if(stop==StopPoint::DestinationWritten) return result(Status::Interrupted,"Stopped before source removal");
     progress.notify();
+    progress.mark(TransferPhase::SourceWrite);
     auto src=apply(s,r.sb,r.sa,stop==StopPoint::SourceMoved,progress);
     if(src.status!=Status::Complete) return src;
+    progress.mark(TransferPhase::SourceVerify);
     if(!exact(s,r.sa)||!exact(d,r.da)) return result(Status::Conflict,"Final readback mismatch");
     // Retain immutable journal and original sidecars. A future UI must archive
     // them and provide explicit recovery before a new transaction.
     progress.notify();
+    progress.mark(TransferPhase::Finished);
     return result(Status::Complete,"Both saves verified; original backups retained");
 }
 StartupReview inspectActiveJournal(const std::string& journal) {
