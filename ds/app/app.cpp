@@ -756,7 +756,17 @@ bool App::updateFrame(const Input& rawInput) {
     // commit unlocks the slow opening and destination-art reveal.
     if(transportAnimating_) {
         const uint32_t elapsed=frame_-transportAnimationStart_;
-        const bool skip=(rawInput.pressed&(kKeyA|kKeyStart))!=0;
+        // One A starts an approved batch; another A skips the cinematic.
+        // B remains an explicit abort ONLY before the first save write.
+        if((rawInput.pressed&kKeyB) && !transportAnimationCommitDone_ &&
+           !transportCommitting_) {
+            transportAnimating_=false;
+            transportConfirm_=false;
+            transportMessage_="Transfer cancelled - original saves untouched";
+            redraw_=true;
+            return true;
+        }
+        const bool skip=(rawInput.pressed&kKeyA)!=0;
         // Single-Pokemon pacing retains all original SFX. During box
         // transfers the first gets all 5 cinematic cues, the intermediates
         // get ONE soft arrival chirp each, and the last gets a final chime.
