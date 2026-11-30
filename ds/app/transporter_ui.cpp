@@ -930,12 +930,16 @@ void App::updateTransporter(const Input& in) {
     }
 #ifdef VPT_TRANSPORTER_WRITE
     if(transportPhase_==TransportPhase::Review && transportReview_ && transportAccepted_ &&
-       (in.pressed&kKeyStart)) {
-        if(transportConfirm_) {
-            transportAnimating_=true;transportAnimationCommitDone_=false;
-            transportAnimationStart_=frame_;redraw_=true;
-        }
-        else {transportConfirm_=true;transportMessage_="START again to MOVE Pokemon";}
+       (in.pressed&kKeyA)) {
+        // READY already means the complete reviewed batch passed preflight.
+        // One deliberate A press begins the cinematic. The separate save
+        // guard still re-checks both original images at the closed Ball.
+        transportConfirm_=true;
+        transportAnimating_=true;
+        transportAnimationCommitDone_=false;
+        transportAnimationStart_=frame_;
+        transportMessage_="Transferring verified Pokemon...";
+        redraw_=true;
         return;
     }
 #endif
@@ -1637,7 +1641,7 @@ void App::drawTransporter(Canvas& top,Canvas& bottom) {
             zones_.push_back({4,y,248,28,kZoneItem+index});
         }
 #ifdef VPT_TRANSPORTER_WRITE
-        if(transportAccepted_) drawHints(bottom,{{"START","Move"},{"B","Cancel"}},{kKeyStart,kKeyB});
+        if(transportAccepted_) drawHints(bottom,{{"A","Transfer"},{"B","Cancel"}},{kKeyA,kKeyB});
         else
 #endif
         if(!e.ready && e.error.find("Mail")!=std::string::npos)
@@ -1732,7 +1736,7 @@ void App::drawTransporter(Canvas& top,Canvas& bottom) {
     }
     if(transportPhase_==TransportPhase::Review) {
 #ifdef VPT_TRANSPORTER_WRITE
-        if(transportAccepted_) drawHints(bottom,{{"A","Recheck"},{"START","Move"},{"B","Cancel"}},{kKeyA,kKeyStart,kKeyB});
+        if(transportAccepted_) drawHints(bottom,{{"A","Transfer"},{"B","Cancel"}},{kKeyA,kKeyB});
         else
 #endif
         drawHints(bottom,{{"A","Recheck"},{"B","Saves"}},{kKeyA,kKeyB});
