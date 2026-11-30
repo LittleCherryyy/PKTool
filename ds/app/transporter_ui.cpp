@@ -998,13 +998,21 @@ void App::updateTransporter(const Input& in) {
         // to a batch start that would exceed the verified available capacity.
         const auto here=transportPositions_[transportCursor_];
         auto nearestInBox=[&](int box,int slot,int exclude)->int {
+            // Positions are ordered by (box,slot). Binary search reduces a
+            // 420+ slot scan per D-pad press to O(log N), then 2 neighbors.
+            const auto begin=transportPositions_.begin();
+            const auto end=begin+count; // count excludes non-fitting batch starts
+            auto at=std::lower_bound(begin,end,std::make_pair(box,slot));
             int best=-1,dist=1000000;
-            for(int i=0;i<count;++i) {
-                const auto candidate=transportPositions_[i];
-                if(candidate.first!=box||i==exclude) continue;
-                const int d=candidate.second>slot?candidate.second-slot:slot-candidate.second;
-                if(d<dist) {dist=d;best=i;}
-            }
+            const auto consider=[&](decltype(at) p) {
+                if(p==end || p->first!=box) return;
+                const int i=static_cast<int>(p-begin);
+                if(i==exclude) return;
+                const int d=p->second>slot?p->second-slot:slot-p->second;
+                if(d<dist || (d==dist && i<best)) {dist=d;best=i;}
+            };
+            consider(at);
+            if(at!=begin) consider(at-1);
             return best;
         };
         if(in.repeated&(kKeyL|kKeyR)) {
@@ -1029,13 +1037,16 @@ void App::updateTransporter(const Input& in) {
             if(target>=0 && target<transportBoxSlots_) {
                 // Prefer the matching column, then the nearest available
                 // selectable start in the target row.
-                int best=-1, distance=1000000;
                 const int row=target/6;
-                for(int i=0;i<count;++i) {
-                    const auto candidate=transportPositions_[i];
-                    if(candidate.first!=here.first||candidate.second/6!=row) continue;
-                    const int d=candidate.second>target?candidate.second-target:target-candidate.second;
-                    if(d<distance){distance=d;best=i;}
+                const auto begin=transportPositions_.begin(),end=begin+count;
+                auto it=std::lower_bound(begin,end,std::make_pair(here.first,row*6));
+                int best=-1,distance=1000000;
+                // Only six cells can occur within one row, regardless of
+                // how many boxes the save contains.
+                for(;it!=end && it->first==here.first &&
+                      it->second/6==row;++it) {
+                    const int d=it->second>target?it->second-target:target-it->second;
+                    if(d<distance) {distance=d;best=static_cast<int>(it-begin);}
                 }
                 if(best>=0) transportCursor_=best;
             }
@@ -1049,11 +1060,16 @@ void App::updateTransporter(const Input& in) {
             const int direction=(in.repeated&kKeyR)?1:(in.repeated&kKeyL)?-1:0;
             if(direction) {
                 const int box=transportPositions_[transportCursor_].first;
-                for(int i=transportCursor_+direction;i>=0&&i<count;i+=direction) {
-                    if((direction>0&&transportPositions_[i].first>box)||
-                       (direction<0&&transportPositions_[i].first<box)) {
-                        transportCursor_=i;break;
-                    }
+                const auto begin=transportPositions_.begin(),end=begin+count;
+                if(direction>0) {
+                    auto next=std::upper_bound(begin,end,
+                        std::make_pair(box,32767));
+                    if(next!=end) transportCursor_=static_cast<int>(next-begin);
+                } else {
+                    auto previous=std::lower_bound(begin,end,
+                        std::make_pair(box,0));
+                    if(previous!=begin)
+                        transportCursor_=static_cast<int>(previous-begin-1);
                 }
             }
         } else {
