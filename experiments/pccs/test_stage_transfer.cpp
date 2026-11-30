@@ -294,6 +294,54 @@ int main() {
         REQUIRE(after.entity(0,2)[1]==1&&after.boxName(0)=="Classic"&&bank.serialize()==initial);
         REQUIRE(!br::stageGbBatch(initial,initial,{{{0,0},{0,4}}}).ok);
     }
+    // VPT048 integrity matrix: all three Gen III families, both classic
+    // generations, Japanese and Western geometry, and all supported Western
+    // language selections. No real player's save, ROM or regional guess.
+    for(uint8_t gen:{1,2}) for(bool japanese:{false,true}) {
+        auto source=sv::loadSaveFile(gen==1?
+            fakegb::blankGen1(japanese,false):
+            fakegb::blankGen2(japanese?fakegb::kGen2CrystalJpn:fakegb::kGen2Gs));
+        REQUIRE(source && source->language()==(japanese?1:2));
+        pk::create4::Trainer t;
+        t.name=japanese?"アッシュ":"ASH";t.tid=12345;
+        t.version=source->gameVersion();t.language=japanese?1:2;
+        auto mon=pk::create4::newPokemon(t,gen==1?1:155,5,255);
+        mon.heldItem=0;
+        if(japanese) mon.nickname=gen==1?"フシギダネ":"ヒノアラシ";
+        std::array<uint8_t,pk::entity::kMaxPartySize> raw{};
+        pk::create4::encode(mon,raw.data());
+        REQUIRE(source->writeBoxSlot(0,0,raw.data()));
+        source->refreshChecksums();
+        const auto before=source->data();
+        for(auto destGame:{sv::Game::RubySapphire,sv::Game::Emerald,
+                           sv::Game::FireRedLeafGreen}) {
+            auto destination=sv::loadSaveFile(fake::blankGen3(destGame));
+            REQUIRE(destination);
+            destination->refreshChecksums();
+            const auto targetBefore=destination->data();
+            for(uint8_t lang:{1,2,3,4,5,7}) {
+                if(japanese!=(lang==1)) continue;
+                auto result=br::stageGbBatch(before,targetBefore,{{{0,0},{0,0}}},lang);
+                if(!result.ok)
+                    std::fprintf(stderr,"Matrix Gen%u %s lang%u -> GenIII: %s\n",
+                                 gen,japanese?"JP":"INT",lang,result.error.c_str());
+                REQUIRE(result.ok && source->data()==before &&
+                        destination->data()==targetBefore);
+                auto afterSource=sv::loadSaveFile(result.sourceAfter);
+                auto afterDest=sv::loadSaveFile(result.destinationAfter);
+                REQUIRE(afterSource && afterDest &&
+                        sv::validateSave(*afterSource) &&
+                        sv::validateSave(*afterDest));
+                REQUIRE(afterSource->readBoxSlot(0,0,raw.data())==sv::SlotState::Empty);
+                REQUIRE(afterDest->readBoxSlot(0,0,raw.data())==sv::SlotState::Valid);
+                const auto converted=pk::pk3::toPokemon(raw.data(),80);
+                REQUIRE(converted.species==mon.species &&
+                        converted.language==lang &&
+                        converted.trainer.tid==t.tid);
+            }
+        }
+    }
+    std::puts("PASS: VPT048 source layouts x six languages x three GBA save families, immutable input and slot integrity");
     // Optional host-only audit corpus: no ROMs, no real player saves.
     // Run all six source languages, both generations, and three destination
     // save families. Retain conversion refusals in the report rather than
