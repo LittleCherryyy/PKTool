@@ -31,7 +31,7 @@ jobs:
       - name: Build PKTool.nds
         run: make -j "$(nproc)"
       - name: Check VPT044 audio callback compiles in transporter-enabled ARM9
-        if: github.ref_name == 'dev/vpt044-repair-ux-sound-arrival'
+        if: github.ref_name == 'dev/vpt044-repair-ux-sound-arrival' || github.ref_name == 'dev/vpt045-adaptive-batch-animation'
         run: |
           ${DEVKITARM}/bin/arm-none-eabi-g++ -march=armv5te -std=gnu++17 \
             -O2 -DARM9 -D__NDS__ -DVPT_TRANSPORTER_PREVIEW \
