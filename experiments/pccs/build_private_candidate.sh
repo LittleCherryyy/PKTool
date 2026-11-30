@@ -31,7 +31,8 @@ if [ "$branch" != "dev/vpt035-private-test-build" ] && [ "$branch" != "dev/vpt03
    [ "$branch" != "dev/vpt041-seamless-completion" ] &&
    [ "$branch" != "dev/vpt042-dynamic-transfer" ] &&
    [ "$branch" != "dev/vpt043-ball-transformation-timing" ] &&
-   [ "$branch" != "dev/vpt044-repair-ux-sound-arrival" ]; then
+   [ "$branch" != "dev/vpt044-repair-ux-sound-arrival" ] &&
+   [ "$branch" != "dev/vpt045-adaptive-batch-animation" ]; then
     echo "Checkout a private VPT035/VPT036/VPT037 test branch first (current: $branch)." >&2
     exit 2
 fi
@@ -47,6 +48,12 @@ PY
 # Keep filename and checked-out source branch consistent. A filename is
 # not a version selector: the private build always archives the CURRENT HEAD.
 case "$(basename "$output" | tr '[:upper:]' '[:lower:]')" in
+  *vpt045*|*v045*|*adaptive*)
+    if [ "$branch" != "dev/vpt045-adaptive-batch-animation" ]; then
+        echo "ERROR: VPT045 filename requires dev/vpt045-adaptive-batch-animation." >&2
+        exit 2
+    fi
+    ;;
   *vpt044*|*v044*|*polish*)
     if [ "$branch" != "dev/vpt044-repair-ux-sound-arrival" ]; then
         echo "ERROR: VPT044 filename requires dev/vpt044-repair-ux-sound-arrival." >&2
@@ -118,6 +125,7 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     if [ "$branch" = "dev/vpt042-dynamic-transfer" ]; then build_id="VPT042-Dynamic"; fi
     if [ "$branch" = "dev/vpt043-ball-transformation-timing" ]; then build_id="VPT043-BallTiming"; fi
     if [ "$branch" = "dev/vpt044-repair-ux-sound-arrival" ]; then build_id="VPT044-Polish"; fi
+    if [ "$branch" = "dev/vpt045-adaptive-batch-animation" ]; then build_id="VPT045-Adaptive"; fi
     CI= VPT_KEEP_LOCAL=1 VPT_PRIVATE_BUILD_ID="$build_id" bash experiments/pccs/build_arm9_probe.sh
     test -s PKTool.nds
     # A working ARM9 probe is required, not a base PKTool-only build.
@@ -126,6 +134,24 @@ git archive --format=tar "$commit" | tar -xf - -C "$work"
     # A different filename alone does not establish the themed build.
     # Refuse to produce a misleading VPT036 binary if this compiled ELF
     # does not contain the new UI and its explicit on-screen version ID.
+    if [ "$branch" = "dev/vpt045-adaptive-batch-animation" ]; then
+        for required in 'VPT045-Adaptive' 'QUICK TRANSFER' 'arrived' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
+            if ! grep -aFq "$required" "$work/PKTool.elf"; then
+                echo "ERROR: VPT045 ARM9 marker missing: $required" >&2
+                exit 1
+            fi
+        done
+        if grep -aFq 'Writing journal...' "$work/PKTool.elf" ||
+           grep -aFq 'ALMOST THERE!' "$work/PKTool.elf"; then
+            echo "ERROR: VPT045 leaked an old technical or waiting screen" >&2
+            exit 1
+        fi
+        if ! grep -Fq 'soundPlaySample' "$work/candidate-symbols"; then
+            echo "ERROR: VPT045 synthesized sound cue renderer is missing" >&2
+            exit 1
+        fi
+        echo "PASS: VPT045 adaptive cinematic/quick/box timing, original SFX and silent atomic batch"
+    fi
     if [ "$branch" = "dev/vpt044-repair-ux-sound-arrival" ]; then
         for required in 'VPT044-Polish' 'MAIL: Remove in the original game first' 'Transfer Complete!' 'INDEXING SD / SAVES' 'MAIN MENU'; do
             if ! grep -aFq "$required" "$work/PKTool.elf"; then
