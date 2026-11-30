@@ -115,6 +115,19 @@ int main() {
         REQUIRE(same(a,sb)&&same(b,db)); // nothing written by preloading
         std::puts("PASS: startup preload on Home, <=384 KiB cache, no old interface on first source open");
     }
+    // VPT048: low-memory hardware must skip optional sprite/file warmup,
+    // but still finish scanning and retain safe save selection.
+    {
+        ui::Config low=cfg;
+        low.freeMemory=[]()->size_t{return 600u*1024u;};
+        ui::App app(low);
+        for(int i=0;i<10000&&!app.startupPreloadReady();++i)
+            REQUIRE(app.update({}));
+        REQUIRE(app.startupCatalogReady()&&app.startupPreloadReady());
+        REQUIRE(app.startupCachedFiles()==0);
+        REQUIRE(app.startupCachedBytes()==0);
+        REQUIRE(same(a,sb)&&same(b,db));
+    }
     {
         struct TransferProgressProbe {
             ui::App* app=nullptr;
@@ -161,9 +174,20 @@ int main() {
             app.draw(tc,bc);
             REQUIRE(bottom[13*256+8]==gfx::rgb(228,63,76));
             press(app,ui::kKeyRight); // horizontal moves one slot
+            REQUIRE(app.transporterCursorIndex()==1);
             app.draw(tc,bc);
             REQUIRE(bottom[13*256+48]==gfx::rgb(228,63,76));
             press(app,ui::kKeyLeft); // return to first slot
+            REQUIRE(app.transporterCursorIndex()==0);
+            // Binary-search jumps across whole destination boxes.
+            press(app,ui::kKeyR);
+            REQUIRE(app.transporterCursorIndex()==30);
+            press(app,ui::kKeyL);
+            REQUIRE(app.transporterCursorIndex()==0);
+            press(app,ui::kKeyDown);
+            REQUIRE(app.transporterCursorIndex()==6);
+            press(app,ui::kKeyUp);
+            REQUIRE(app.transporterCursorIndex()==0);
         }
         press(app,ui::kKeyA); // accept first empty slot
         REQUIRE(same(a,sb)&&same(b,db));
@@ -185,6 +209,7 @@ int main() {
         REQUIRE(app.update({ui::kKeyA,ui::kKeyA})); // skip link animation
         REQUIRE(std::string(app.screenName())=="TransferRecovery");
         REQUIRE(br::inspectActiveJournal(j).state==br::StartupState::Completed);
+        REQUIRE(app.transporterObservedPhaseCount()>=8);
         REQUIRE(probe.frames>2 && probe.sawBall && probe.sawSealedBall);
         REQUIRE(!app.openSave(a));
         REQUIRE(!same(a,sb)&&!same(b,db));
