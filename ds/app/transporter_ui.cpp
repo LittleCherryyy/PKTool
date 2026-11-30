@@ -222,6 +222,22 @@ void App::drawTransferRecovery(Canvas& top,Canvas& bottom) {
         marqueeActive_ |= drawMarquee(top,8,99,240,Align::Left,"From: "+io::fileName(transferStartup_.source),kMuted,frame_-marqueeStart_);
         marqueeActive_ |= drawMarquee(top,8,113,240,Align::Left,"To: "+io::fileName(transferStartup_.destination),kMuted,frame_-marqueeStart_);
         top.text(kFontSmall,8,139,240,Align::Center,"Ready for a new adventure!",kText);
+        // Diagnostics are CPU-clock estimates only, never fake SD duration.
+        // No file writes, telemetry upload or additional journal passes.
+        using Phase=pokemon::pccs_bridge::TransferPhase;
+        const auto cpu=[this](Phase p) {
+            return perfPhaseCpuMs_[static_cast<size_t>(p)];
+        };
+        const auto journal=cpu(Phase::JournalWrite)+cpu(Phase::JournalVerify);
+        const auto writes=cpu(Phase::DestinationWrite)+cpu(Phase::SourceWrite);
+        const auto check=cpu(Phase::PreflightRead)+cpu(Phase::DestinationVerify)+
+                         cpu(Phase::SourceVerify);
+        top.text(kFontSmall,8,156,240,Align::Center,
+            "CPU ms: Read "+std::to_string(perfReadCpuMs_)+
+            " / Convert "+std::to_string(perfReviewCpuMs_),kMuted);
+        top.text(kFontSmall,8,170,240,Align::Center,
+            "Journal "+std::to_string(journal)+" / Write "+
+            std::to_string(writes)+" / Verify "+std::to_string(check),kMuted);
         bottom.clear(rgb(49,104,85));
         bottom.text(kFontSmall,0,2,256,Align::Center,transferStartup_.destination==bankPath()?"Sent to Pokemon Bank":"Sent to GBA PC",kText);
         if(!transportResultMons_.empty()) {
