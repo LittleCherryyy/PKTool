@@ -757,18 +757,29 @@ bool App::updateFrame(const Input& rawInput) {
     if(transportAnimating_) {
         const uint32_t elapsed=frame_-transportAnimationStart_;
         const bool skip=(rawInput.pressed&(kKeyA|kKeyStart))!=0;
-        // Frame-exact sound cues do not allocate or touch the SD card.
-        // The hardware implementation uses short, self-terminating PCM SFX.
+        // Single-Pokemon pacing retains all original SFX. During box
+        // transfers the first gets all 5 cinematic cues, the intermediates
+        // get ONE soft arrival chirp each, and the last gets a final chime.
+        // Audio follows visual arrival; it never drives or interrupts I/O.
         if(!skip && elapsed<transportAnimationDuration() && config_.transferCue) {
-            const auto phase=elapsed%kLinkFramesPerPokemon;
+            const uint32_t count=static_cast<uint32_t>(transportResultMons_.size());
+            const auto now=transport_visual::adaptiveFrame(count,elapsed);
+            const auto previous=transport_visual::adaptiveFrame(count,elapsed?elapsed-1:0);
             auto cue=[this](TransferCue event) {
                 config_.transferCue(config_.transferCueContext,event);
             };
-            if(phase==transport_visual::kDepartureEnd) cue(TransferCue::Depart);
-            else if(phase==transport_visual::kBallClosedAt) cue(TransferCue::Capture);
-            else if(phase==transport_visual::kCommitFrame) cue(TransferCue::Transform);
-            else if(phase==transport_visual::kRevealAt) cue(TransferCue::Reveal);
-            else if(phase==transport_visual::kArrivalAt) cue(TransferCue::Arrive);
+            if(now.pokemonIndex==0) {
+                const auto phase=now.phase;
+                if(phase==transport_visual::kDepartureEnd) cue(TransferCue::Depart);
+                else if(phase==transport_visual::kBallClosedAt) cue(TransferCue::Capture);
+                else if(phase==transport_visual::kCommitFrame) cue(TransferCue::Transform);
+                else if(phase==transport_visual::kRevealAt) cue(TransferCue::Reveal);
+                else if(phase==transport_visual::kArrivalAt) cue(TransferCue::Arrive);
+            } else if(now.phase>=transport_visual::kArrivalAt &&
+                       (previous.pokemonIndex!=now.pokemonIndex ||
+                        previous.phase<transport_visual::kArrivalAt)) {
+                cue(now.finalPokemon?TransferCue::Complete:TransferCue::QuickArrive);
+            }
         }
         if(!transportAnimationCommitDone_ &&
            (elapsed>=transport_visual::kCommitFrame || skip)) {
