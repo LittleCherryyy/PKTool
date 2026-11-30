@@ -291,13 +291,11 @@ private:
     bool ballSilhouetteReady_=false;
     uint32_t transportAnimationStart_=0;
     static constexpr uint32_t kLinkFramesPerPokemon=transport_visual::kLinkFramesPerPokemon;
-    // Last Pokemon arrives at frame 430; a brief arrival hold is enough.
-    // Eliminate the old 90-frame "Almost there" tail completely.
-    static constexpr uint32_t kLinkArrivalHoldFrames=12;
+    // Keep one original cinematic intro; automatically shorten only the
+    // additional Pokemon, with a 1.4–2 s spotlight on the final arrival.
     uint32_t transportAnimationDuration() const {
-        const auto n=static_cast<uint32_t>(transportResultMons_.size());
-        return n ? (n-1)*kLinkFramesPerPokemon+
-                   transport_visual::kArrivalAt+kLinkArrivalHoldFrames : 0;
+        return transport_visual::animationFrames(
+            static_cast<uint32_t>(transportResultMons_.size()));
     }
     std::vector<pokemon::Pokemon> transportMons_,transportResultMons_;
     std::vector<uint16_t> transportBoxSpecies_;
