@@ -201,6 +201,7 @@ private:
     std::string activeTransferPath() const;
     bool refreshTransferGate();
     void runTransferRecovery(pokemon::pccs_bridge::ProgressSink progress={});
+    void noteTransferPhase(pokemon::pccs_bridge::TransferPhase phase);
     bool commitTransporter();
     void drawTransferCommitHold(gfx::Canvas& top,gfx::Canvas& bottom);
     void prepareBallSilhouette();
@@ -286,6 +287,14 @@ private:
     // inside the fully closed Ball. Only verified output may be revealed.
     bool transportAnimationCommitDone_=false;
     uint32_t transportCommitPulse_=0;
+    // In-memory CPU-clock profiling; never written to SD during transactions.
+    // CPU milliseconds are diagnostic only, NOT actual SD wall-clock latency.
+    uint32_t perfReadCpuMs_=0,perfReviewCpuMs_=0,perfReviewStartMs_=0;
+    uint32_t perfPhaseStartMs_=0;
+    int perfCurrentPhase_=-1;
+    std::array<uint32_t,static_cast<size_t>(
+        pokemon::pccs_bridge::TransferPhase::Count)> perfPhaseCpuMs_{};
+    uint8_t perfObservedPhases_=0;
     // Tiny read-only silhouette prepared before sprites_.clear() and before
     // the first journal write. The progress callback never touches NitroFS.
     std::array<uint16_t,400> ballSilhouette_{};
