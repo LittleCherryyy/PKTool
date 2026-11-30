@@ -603,11 +603,12 @@ void App::openTransferHistory() {
     transportHistoryPaths_.clear();
     for(const auto& p:io::listFiles(j.substr(0,j.find_last_of('/')),""))
         if(io::fileName(p).rfind("active.vpt.archive-",0)==0) transportHistoryPaths_.push_back(p);
-    transportHistoryIndex_=0;transportResultPage_=0;transportPhase_=TransportPhase::History;
+    transportHistoryIndex_=0;transportResultPage_=0;
+    transportHistorySelection_=0;transportPhase_=TransportPhase::History;
     loadTransferHistory();
 }
 void App::loadTransferHistory() {
-    transportHistory_={};transportResultPage_=0;
+    transportHistory_={};transportResultPage_=0;transportHistorySelection_=0;
     if(!transportHistoryPaths_.empty())
         pokemon::pccs_bridge::readTransferHistory(transportHistoryPaths_[transportHistoryIndex_],transportHistory_);
 }
@@ -857,9 +858,21 @@ void App::updateTransporter(const Input& in) {
             transportHistoryIndex_=wrap(transportHistoryIndex_+((in.pressed&kKeyRight)?1:-1),static_cast<int>(transportHistoryPaths_.size()));
             loadTransferHistory();
         }
-        const int pages=std::max(1,static_cast<int>((transportHistory_.pokemon.size()+9)/10));
-        if(in.pressed&kKeyL) transportResultPage_=wrap(transportResultPage_-1,pages);
-        if(in.pressed&kKeyR) transportResultPage_=wrap(transportResultPage_+1,pages);
+        const int n=static_cast<int>(transportHistory_.pokemon.size());
+        const int pages=std::max(1,(n+9)/10);
+        if(in.pressed&kKeyL) {
+            transportResultPage_=wrap(transportResultPage_-1,pages);
+            transportHistorySelection_=transportResultPage_*10;
+        }
+        if(in.pressed&kKeyR) {
+            transportResultPage_=wrap(transportResultPage_+1,pages);
+            transportHistorySelection_=transportResultPage_*10;
+        }
+        if(n>0 && in.repeated&kKeyUp)
+            transportHistorySelection_=std::max(transportResultPage_*10,transportHistorySelection_-1);
+        if(n>0 && in.repeated&kKeyDown)
+            transportHistorySelection_=std::min(std::min(n-1,transportResultPage_*10+9),
+                                                  transportHistorySelection_+1);
         return;
     }
     if(transportPhase_==TransportPhase::Review && !transportAccepted_ &&
@@ -1408,13 +1421,27 @@ void App::drawTransporter(Canvas& top,Canvas& bottom) {
         top.text(kFontLarge,0,39,256,Align::Center,transportHistoryPaths_.empty()?"No archived transfers":std::to_string(transportHistoryIndex_+1)+" / "+std::to_string(transportHistoryPaths_.size()),kText);
         marqueeActive_|=drawMarquee(top,8,69,240,Align::Left,"From: "+io::fileName(transportHistory_.source),kText,frame_-marqueeStart_);
         marqueeActive_|=drawMarquee(top,8,87,240,Align::Left,"To: "+io::fileName(transportHistory_.destination),kText,frame_-marqueeStart_);
-        top.text(kFontSmall,0,113,256,Align::Center,std::to_string(transportHistory_.pokemon.size())+" Pokemon",kMuted);
-        top.text(kFontSmall,0,141,256,Align::Center,"LEFT / RIGHT: transfer",kMuted);
+        const size_t n=transportHistory_.pokemon.size();
+        top.text(kFontSmall,0,109,256,Align::Center,std::to_string(n)+" transferred | archived / verified",kMuted);
+        if(n && static_cast<size_t>(transportHistorySelection_)<n) {
+            const size_t i=static_cast<size_t>(transportHistorySelection_);
+            const auto& mon=transportHistory_.pokemon[i];
+            const auto slot=transportHistory_.destinationSlots[i];
+            const std::string info=mon.nickname+" Lv"+std::to_string(mon.level)+
+                 (mon.shiny?" SHINY":"")+" | B"+std::to_string(slot.box+1)+
+                 " S"+std::to_string(slot.slot+1);
+            top.text(kFontSmall,7,127,242,Align::Center,info,kAccent);
+            top.text(kFontSmall,7,144,242,Align::Center,
+                "OT: "+mon.trainer.name+" / TID: "+std::to_string(mon.trainer.tid),kText);
+        }
+        top.text(kFontSmall,0,162,256,Align::Center,"LEFT/RIGHT: archive | UP/DOWN: Pokemon",kMuted);
         bottom.clear(kBackground);
         const size_t start=static_cast<size_t>(transportResultPage_)*10;
         for(size_t i=start;i<std::min(start+10,transportHistory_.pokemon.size());++i) {
             const int x=5+static_cast<int>((i-start)%5)*50,y=16+static_cast<int>((i-start)/5)*57;
-            bottom.roundRect(x,y,46,54,kBorder,kPanel);
+            bottom.roundRect(x,y,46,54,
+                static_cast<int>(i)==transportHistorySelection_?kYellow:kBorder,kPanel,
+                static_cast<int>(i)==transportHistorySelection_?2:1);
             drawTransportSprite(bottom,transportHistory_.pokemon[i],x+2,y+1,42,38,3);
             bottom.text(kFontSmall,x,y+40,46,Align::Center,transportHistory_.pokemon[i].nickname,kText);
         }
