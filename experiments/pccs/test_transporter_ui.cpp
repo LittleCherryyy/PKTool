@@ -281,6 +281,11 @@ int main() {
         const auto bs=gs->data(),bd=em->data();
         const auto ga=batchRoot+"/gold.sav",eb=batchRoot+"/emerald.sav";
         ui::Config bc=cfg;bc.scanRoot=batchRoot;bc.dataDir=batchRoot+"/PKTOOL";
+        std::vector<ui::TransferCue> batchCues;
+        bc.transferCue=[](void* ctx,ui::TransferCue cue) {
+            static_cast<std::vector<ui::TransferCue>*>(ctx)->push_back(cue);
+        };
+        bc.transferCueContext=&batchCues;
         const auto bj=bc.dataDir+"/transporter/active.vpt";
         REQUIRE(put(ga,bs)&&put(eb,bd));
         {
@@ -301,8 +306,10 @@ int main() {
             press(app,ui::kKeyStart); // no writes until second START
             REQUIRE(same(ga,bs)&&same(eb,bd)&&!io::fileExists(bj));
             press(app,ui::kKeyStart);
+            const uint32_t start=app.frameCount();
             REQUIRE(!io::fileExists(bj)&&same(ga,bs)&&same(eb,bd));
-            // Two Pokemon take 480 frames each plus the final hold.
+            // Two Pokemon: full original cinematic + final spotlight,
+            // NOT two 480-frame animations or a second save transaction.
             // The whole reviewed batch must commit at the FIRST closed-Ball
             // checkpoint, while the remaining cinematic stays on screen.
             for(int f=0;f<220;++f) app.update({});
@@ -312,11 +319,22 @@ int main() {
             REQUIRE(std::string(app.screenName())=="Transporter");
             REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Completed);
             REQUIRE(!same(ga,bs)&&!same(eb,bd));
-            // The second Pokemon now gets its full visual transformation.
+            // The final Pokemon gets its ~1.4-second arrival spotlight.
+            // No additional journal transaction is permitted.
             for(int f=0;f<1200&&std::string(app.screenName())=="Transporter";++f)
                 app.update({});
             REQUIRE(std::string(app.screenName())=="TransferRecovery");
+            const uint32_t expected=pktool::transport_visual::animationFrames(2);
+            REQUIRE(app.frameCount()-start>=expected-1);
+            REQUIRE(app.frameCount()-start<=expected+2);
             REQUIRE(br::inspectActiveJournal(bj).state==br::StartupState::Completed);
+            REQUIRE(batchCues.size()==6);
+            REQUIRE(batchCues[0]==ui::TransferCue::Depart);
+            REQUIRE(batchCues[1]==ui::TransferCue::Capture);
+            REQUIRE(batchCues[2]==ui::TransferCue::Transform);
+            REQUIRE(batchCues[3]==ui::TransferCue::Reveal);
+            REQUIRE(batchCues[4]==ui::TransferCue::Arrive);
+            REQUIRE(batchCues[5]==ui::TransferCue::Complete);
         }
         {
             ui::App app(bc);
